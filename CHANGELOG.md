@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+
+### Features
+
+* an app manifest can name a logo ([#5](https://github.com/kopexa-grc/kopexa-python/issues/5)) ([ee4d49f](https://github.com/kopexa-grc/kopexa-python/commit/ee4d49f599b5220c62f19d7ace6690d10aa27f6c))
+
 ## [0.2.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.1.0...v0.2.0) (2026-12-26)
 
 
