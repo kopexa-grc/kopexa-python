@@ -201,6 +201,13 @@ class Assets(Resource):
         the same are left alone. A record that cannot be written is rejected
         with a reason, and the others are written.
 
+        In `parents`, name what a record depends on, for example the cluster a
+        virtual machine runs on. The order of the records does not matter. The
+        list replaces the one you sent before: leave `parents` out to change
+        nothing, send it with empty `keys` to remove all. A parent that Kopexa
+        does not know yet, or that would close a circle, is listed in
+        `skippedParents`; the record itself is written.
+
         Records that no longer exist in your system are not noticed here. List
         your assets, compare, and set those that are gone to
         `ASSET_STATUS_DISPOSED`.
@@ -235,6 +242,72 @@ class AssetKinds(Resource):
         return cast(
             "_List[t.AssetKind]", self._all(space_path(space) + "/assetKinds", "assetKinds")
         )
+
+    def create(
+        self, space: str, asset_kind: t.AssetKind, *, allow_unknown_fields: bool = False
+    ) -> t.AssetKind:
+        """Create an asset kind.
+
+        Adds a kind to the space, with the fields its assets have. `slug`,
+        `displayName` and `similarTo` are required. The `slug` starts with `X_`
+        and cannot be changed later. If the space has a kind with that `slug`,
+        the answer is status 409. A space has at most 100 kinds of its own.
+        """
+        return cast(
+            "t.AssetKind",
+            self._create(
+                space_path(space) + "/assetKinds", "AssetKind", asset_kind, allow_unknown_fields
+            ),
+        )
+
+    def get(self, name: str) -> t.AssetKind:
+        """Get an asset kind.
+
+        Returns one kind with its fields.
+        """
+        return cast("t.AssetKind", self._get(resource_path(name, "spaces/*/assetKinds/*")))
+
+    def update(
+        self,
+        name: str,
+        changes: Mapping[str, object],
+        *,
+        update_mask: Sequence[str] | None = None,
+        allow_unknown_fields: bool = False,
+    ) -> t.AssetKind:
+        """Update an asset kind.
+
+        Changes the `displayName` of a kind, its `fields` or both; name them in
+        `updateMask`. `fields` replaces the whole list: read the kind, change
+        the list and send it back with the `etag` you read. If somebody has
+        changed the kind since, the answer is status 409; read it again.
+
+        The kinds of Kopexa keep their name but can get fields. You cannot take
+        away a field or a choice that assets have values for (reason
+        `ASSET_FIELD_IN_USE`).
+
+        ``changes`` holds fields of ``AssetKind``. What is in it changes, ``None`` clears, the rest
+        stays. The SDK builds ``updateMask`` from it.
+        """
+        return cast(
+            "t.AssetKind",
+            self._update(
+                resource_path(name, "spaces/*/assetKinds/*"),
+                "AssetKind",
+                changes,
+                update_mask,
+                allow_unknown_fields,
+            ),
+        )
+
+    def delete(self, name: str) -> None:
+        """Delete an asset kind.
+
+        Deletes a kind of the space. A kind that assets have cannot be deleted
+        (reason `ASSET_TYPE_IN_USE`), and neither can the kinds of Kopexa
+        (reason `ASSET_TYPE_READ_ONLY`).
+        """
+        self._delete(resource_path(name, "spaces/*/assetKinds/*"))
 
 
 class Issues(Resource):

@@ -242,8 +242,8 @@ components:
           description: |-
             The app or integration that maintains the asset. Missing if none does. What
             an app maintains can only be changed by that app: name, inventory number,
-            serial number, manufacturer, model, operating system, `portable` and
-            location.
+            serial number, manufacturer, model, operating system, `portable`, location
+            and `external_url`.
           readOnly: true
           $ref: '#/components/schemas/kopexa.api.assets.v1.ManagedBy'
         protectionNeed:
@@ -277,6 +277,20 @@ components:
             readOnly: true
           description: Names of required fields without a value.
           readOnly: true
+        parents:
+          type: array
+          items:
+            $ref: '#/components/schemas/kopexa.api.assets.v1.AssetParent'
+          description: |-
+            What the asset depends on, whoever made the link. A parent takes over the
+            highest protection need of the assets that depend on it.
+          readOnly: true
+        externalUrl:
+          type: string
+          description: |-
+            Link to the record in the other system, so that people get there from
+            Kopexa. Starts with `https://`, at most 2,048 characters. Needs an external
+            key.
       title: Asset
       description: |-
         Something of value the organization protects: a device, software, a service
@@ -289,7 +303,8 @@ components:
           description: |-
             What the API calls the kind, for example `HARDWARE` or `VIRTUAL_MACHINE`.
             Kinds of Kopexa have the same slug in every space; those of a space start
-            with `X_`.
+            with `X_`, followed by capital letters, digits and underscores. Fixed when
+            the kind is created.
         displayName:
           type: string
           description: What people call it, in the language of the caller.
@@ -298,6 +313,25 @@ components:
           items:
             $ref: '#/components/schemas/kopexa.api.assets.v1.AssetKindField'
           description: The fields of its assets, in the order of the form.
+        name:
+          type: string
+          description: 'Resource name of the kind: `spaces/{space}/assetKinds/{slug}`.'
+          readOnly: true
+        system:
+          type: boolean
+          description: |-
+            Whether the kind is one of Kopexa's. Its name is fixed and it cannot be
+            deleted.
+          readOnly: true
+        etag:
+          type: string
+          description: The state you read. Send it back with an update.
+        similarTo:
+          type: string
+          description: |-
+            Slug of the kind a new one resembles, for example `HARDWARE`. Required when
+            creating a kind, not returned.
+          writeOnly: true
       title: AssetKind
       description: A kind of asset and the fields the space gave it.
     kopexa.api.assets.v1.AssetKindChoice:
@@ -363,6 +397,32 @@ components:
           description: Largest number accepted.
       title: AssetKindField
       description: A field a space gave a kind of asset.
+    kopexa.api.assets.v1.AssetParent:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The parent, "spaces/{space}/assets/{asset}".
+        displayName:
+          type: string
+          description: Its name.
+        externalKey:
+          description: Its key in the system it comes from; absent for an asset without one.
+          $ref: '#/components/schemas/kopexa.api.assets.v1.ExternalKey'
+      title: AssetParent
+      description: AssetParent is an asset another one depends on.
+    kopexa.api.assets.v1.AssetParents:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/kopexa.api.assets.v1.ParentKey'
+          description: |-
+            At most 200. Parents can be records of the same call, in any order; others
+            must exist already.
+      title: AssetParents
+      description: AssetParents are the assets of a source another one depends on.
     kopexa.api.assets.v1.AssetStatus:
       title: AssetStatus
       description: |-
@@ -466,6 +526,19 @@ components:
           description: 'For apps only: the app, `apps/{app}`.'
       title: ManagedBy
       description: The app or integration that maintains an asset.
+    kopexa.api.assets.v1.ParentKey:
+      type: object
+      properties:
+        externalType:
+          type: string
+          description: Kind of record in the other system, as in `UpsertAsset.external_type`.
+        externalId:
+          type: string
+          description: ID of the record in the other system.
+      title: ParentKey
+      required:
+        - externalId
+      description: ParentKey names an asset of the source of the call.
     kopexa.api.assets.v1.ProtectionNeed:
       type: object
       properties:
@@ -497,6 +570,31 @@ components:
       description: |-
         Protection need per goal, from 0 (not relevant) to 5 (critical). A missing
         value has not been assessed yet.
+    kopexa.api.assets.v1.SkippedParent:
+      type: object
+      properties:
+        key:
+          $ref: '#/components/schemas/kopexa.api.assets.v1.ParentKey'
+        reason:
+          $ref: '#/components/schemas/kopexa.api.assets.v1.SkippedParentReason'
+      title: SkippedParent
+      description: |-
+        SkippedParent is a parent that was left out. The record and its other links
+        are written.
+    kopexa.api.assets.v1.SkippedParentReason:
+      title: SkippedParentReason
+      description: |-
+        Why a parent was not linked.
+
+        More values can be added later.
+      anyOf:
+        - title: Known values
+          type: string
+          enum:
+            - SKIPPED_PARENT_REASON_NOT_FOUND
+            - SKIPPED_PARENT_REASON_CYCLE
+        - title: Values added later
+          type: string
     kopexa.api.assets.v1.UpsertAsset:
       type: object
       properties:
@@ -564,6 +662,20 @@ components:
             Values of the fields the space gave the kind, by name. Fields you do not
             name stay as they are; `null` empties one.
           $ref: '#/components/schemas/google.protobuf.Struct'
+        parents:
+          description: |-
+            What the asset depends on, among the assets of this source. Leave it out to
+            keep the links; an empty list removes them. Links to other assets are never
+            touched. Once an app has sent this field, only the app changes the links
+            between its assets.
+          $ref: '#/components/schemas/kopexa.api.assets.v1.AssetParents'
+        externalUrl:
+          type:
+            - string
+            - "null"
+          description: |-
+            Link to the record in the other system, starting with `https://`. At most
+            2,048 characters.
       title: UpsertAsset
       required:
         - externalId
@@ -605,6 +717,11 @@ components:
         asset:
           description: The asset. Missing if the record was rejected.
           $ref: '#/components/schemas/kopexa.api.assets.v1.Asset'
+        skippedParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/kopexa.api.assets.v1.SkippedParent'
+          description: Parents that were not linked.
       title: UpsertAssetResult
       description: What happened to one record.
     kopexa.api.assets.v1.UpsertOutcome:
@@ -2240,6 +2357,18 @@ components:
           app: apps/482913057
         createTime: "2026-03-14T08:30:00Z"
         updateTime: "2026-11-02T15:04:21Z"
+    AssetKind:
+      summary: A kind of asset
+      value:
+        name: spaces/3f9a1c/assetKinds/X_RACK
+        slug: X_RACK
+        displayName: Rack
+        fields:
+          - name: units
+            displayName: Height units
+            type: NUMBER
+            min: 1
+        etag: 5b1f0c
     Issue:
       summary: An issue
       value:
@@ -2346,7 +2475,10 @@ components:
       description: |
         The request is invalid, `details` names the field. Or the record does not
         allow it: the reason `MANAGED_BY_APP` means that an app maintains what you
-        want to change.
+        want to change. The reason `IDEMPOTENCY_KEY_REUSED` means that you sent
+        another request with this `Idempotency-Key` before, and
+        `IDEMPOTENCY_KEY_INVALID` that it is too long or has characters that are
+        not allowed.
       content:
         application/json:
           schema:
@@ -2360,7 +2492,8 @@ components:
     Forbidden:
       description: |
         The token is valid but not allowed to do this, for example because it has
-        read access only. The reason `IP_NOT_ALLOWED` in `details` means that the
+        read access only. The reason `MISSING_PERMISSION` in `details` means that
+        the app lacks a permission; `area` and `level` name it. The reason `IP_NOT_ALLOWED` in `details` means that the
         request comes from an address outside the app's allow list.
       content:
         application/json:
@@ -2377,7 +2510,11 @@ components:
                     reason: IP_NOT_ALLOWED
                     domain: kopexa.com
     Conflict:
-      description: Another record has the name, inventory number, topic or external key you sent.
+      description: |
+        Another record has the name, `slug`, inventory number, topic or external
+        key you sent. Or the `etag` you sent is not the current one. The reason
+        `IDEMPOTENCY_KEY_IN_USE` in `details` means that the first request with
+        this `Idempotency-Key` is still running; send it again a little later.
       content:
         application/json:
           schema:
@@ -2775,6 +2912,12 @@ paths:
           schema:
             type: string
           description: ID of the space.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         content:
           application/json:
@@ -2817,6 +2960,11 @@ paths:
               examples:
                 asset:
                   $ref: '#/components/examples/Asset'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -2915,6 +3063,12 @@ paths:
           schema:
             type: string
           required: true
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         description: The new values.
         content:
@@ -2945,6 +3099,11 @@ paths:
               examples:
                 asset:
                   $ref: '#/components/examples/Asset'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -2980,6 +3139,12 @@ paths:
           schema:
             type: string
           description: ID of the asset.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -2996,6 +3161,11 @@ paths:
               examples:
                 deleted:
                   value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -3008,6 +3178,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/assetKinds:
     get:
       tags: [Assets]
@@ -3070,6 +3242,287 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+    post:
+      tags: [Assets]
+      summary: Create an asset kind
+      description: |
+        Adds a kind to the space, with the fields its assets have. `slug`,
+        `displayName` and `similarTo` are required. The `slug` starts with `X_`
+        and cannot be changed later. If the space has a kind with that `slug`,
+        the answer is status 409. A space has at most 100 kinds of its own.
+      operationId: createAssetKind
+      parameters:
+        - name: space
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the space.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/kopexa.api.assets.v1.AssetKind'
+            examples:
+              rack:
+                summary: A kind with one field
+                value:
+                  slug: X_RACK
+                  displayName: Rack
+                  similarTo: HARDWARE
+                  fields:
+                    - name: units
+                      displayName: Height units
+                      type: NUMBER
+                      min: 1
+        required: true
+        description: The new kind.
+      responses:
+        default:
+          description: Any other error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: The new kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/kopexa.api.assets.v1.AssetKind'
+              examples:
+                assetKind:
+                  $ref: '#/components/examples/AssetKind'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
+        "400":
+          $ref: '#/components/responses/InvalidRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
+  /v1/spaces/{space}/assetKinds/{assetKind}:
+    get:
+      tags: [Assets]
+      summary: Get an asset kind
+      description: |
+        Returns one kind with its fields.
+      operationId: getAssetKind
+      parameters:
+        - name: space
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the space.
+        - name: assetKind
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The `slug` of the kind, for example `X_RACK`.
+      responses:
+        default:
+          description: Any other error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: The kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/kopexa.api.assets.v1.AssetKind'
+              examples:
+                assetKind:
+                  $ref: '#/components/examples/AssetKind'
+        "400":
+          $ref: '#/components/responses/InvalidRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+    patch:
+      tags: [Assets]
+      summary: Update an asset kind
+      description: |
+        Changes the `displayName` of a kind, its `fields` or both; name them in
+        `updateMask`. `fields` replaces the whole list: read the kind, change
+        the list and send it back with the `etag` you read. If somebody has
+        changed the kind since, the answer is status 409; read it again.
+
+        The kinds of Kopexa keep their name but can get fields. You cannot take
+        away a field or a choice that assets have values for (reason
+        `ASSET_FIELD_IN_USE`).
+      operationId: updateAssetKind
+      parameters:
+        - name: space
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the space.
+        - name: assetKind
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The `slug` of the kind, for example `X_RACK`.
+        - name: updateMask
+          in: query
+          description: 'What to change: `displayName`, `fields` or both.'
+          schema:
+            type: string
+          required: true
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
+      requestBody:
+        description: The new values, with the `etag` you read.
+        content:
+          application/json:
+            schema:
+              description: The new values, with the `etag` you read.
+              $ref: '#/components/schemas/kopexa.api.assets.v1.AssetKind'
+            examples:
+              field:
+                summary: Add a field
+                description: With `updateMask=fields`.
+                value:
+                  etag: 5b1f0c
+                  fields:
+                    - name: units
+                      displayName: Height units
+                      type: NUMBER
+                      min: 1
+                    - name: room
+                      displayName: Room
+                      type: TEXT
+        required: true
+      responses:
+        default:
+          description: Any other error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: The changed kind.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/kopexa.api.assets.v1.AssetKind'
+              examples:
+                assetKind:
+                  $ref: '#/components/examples/AssetKind'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
+        "400":
+          $ref: '#/components/responses/InvalidRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Assets]
+      summary: Delete an asset kind
+      description: |
+        Deletes a kind of the space. A kind that assets have cannot be deleted
+        (reason `ASSET_TYPE_IN_USE`), and neither can the kinds of Kopexa
+        (reason `ASSET_TYPE_READ_ONLY`).
+      operationId: deleteAssetKind
+      parameters:
+        - name: space
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the space.
+        - name: assetKind
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The `slug` of the kind, for example `X_RACK`.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        default:
+          description: Any other error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: The kind is deleted. The body is an empty object.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.protobuf.Empty'
+              examples:
+                deleted:
+                  value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
+        "400":
+          $ref: '#/components/responses/InvalidRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/assets:batchUpsert:
     post:
       tags: [Assets]
@@ -3082,6 +3535,13 @@ paths:
         You can send the same records again at any time: assets whose values are
         the same are left alone. A record that cannot be written is rejected
         with a reason, and the others are written.
+
+        In `parents`, name what a record depends on, for example the cluster a
+        virtual machine runs on. The order of the records does not matter. The
+        list replaces the one you sent before: leave `parents` out to change
+        nothing, send it with empty `keys` to remove all. A parent that Kopexa
+        does not know yet, or that would close a circle, is listed in
+        `skippedParents`; the record itself is written.
 
         Records that no longer exist in your system are not noticed here. List
         your assets, compare, and set those that are gone to
@@ -3123,6 +3583,11 @@ paths:
                       displayName: LAPTOP-0815
                       internalId: INV-0815
                       serial: C02XK1
+                      externalUrl: https://inventory.example.com/hardware/4711
+                      parents:
+                        keys:
+                          - externalType: location
+                            externalId: "17"
               apiToken:
                 summary: With an API token
                 description: Name the system yourself in `source`.
@@ -3135,6 +3600,7 @@ paths:
                       displayName: LAPTOP-0815
                       internalId: INV-0815
                       serial: C02XK1
+                      externalUrl: https://inventory.example.com/hardware/4711
         required: true
         description: The records.
       responses:
@@ -3314,6 +3780,12 @@ paths:
           schema:
             type: string
           description: ID of the space.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         content:
           application/json:
@@ -3346,6 +3818,11 @@ paths:
               examples:
                 issue:
                   $ref: '#/components/examples/Issue'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -3443,6 +3920,12 @@ paths:
           schema:
             type: string
           required: true
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         description: The new values.
         content:
@@ -3482,6 +3965,11 @@ paths:
               examples:
                 issue:
                   $ref: '#/components/examples/Issue'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -3516,6 +4004,12 @@ paths:
           schema:
             type: string
           description: ID of the issue.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -3532,6 +4026,11 @@ paths:
               examples:
                 deleted:
                   value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -3544,6 +4043,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/issues:batchUpsert:
     post:
       tags: [Issues]
@@ -3808,6 +4309,12 @@ paths:
           schema:
             type: string
           description: ID of the space.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         content:
           application/json:
@@ -3840,6 +4347,11 @@ paths:
               examples:
                 kpi:
                   $ref: '#/components/examples/KPI'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -3932,6 +4444,12 @@ paths:
           schema:
             type: string
           required: true
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         description: The new values.
         content:
@@ -3961,6 +4479,11 @@ paths:
               examples:
                 kpi:
                   $ref: '#/components/examples/KPI'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -3973,6 +4496,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
     delete:
       tags: [KPIs]
       summary: Delete a KPI
@@ -3992,6 +4517,12 @@ paths:
           schema:
             type: string
           description: ID of the KPI.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -4008,6 +4539,11 @@ paths:
               examples:
                 deleted:
                   value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -4020,6 +4556,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/kpis/{kpi}/measurements:
     get:
       tags: [KPIs]
@@ -4131,6 +4669,12 @@ paths:
           schema:
             type: string
           description: ID of the measurement.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -4147,6 +4691,11 @@ paths:
               examples:
                 deleted:
                   value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -4159,6 +4708,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/kpiMeasurements:batchUpsert:
     post:
       tags: [KPIs]
@@ -4581,6 +5132,12 @@ paths:
           schema:
             type: string
           description: ID of the space.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         content:
           application/json:
@@ -4609,6 +5166,11 @@ paths:
               examples:
                 milestone:
                   $ref: '#/components/examples/Milestone'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -4698,6 +5260,12 @@ paths:
           schema:
             type: string
           required: true
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         description: The new values.
         content:
@@ -4728,6 +5296,11 @@ paths:
               examples:
                 milestone:
                   $ref: '#/components/examples/Milestone'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -4761,6 +5334,12 @@ paths:
           schema:
             type: string
           description: ID of the milestone.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -4777,6 +5356,11 @@ paths:
               examples:
                 deleted:
                   value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -4789,6 +5373,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/stakeholders:
     get:
       tags: [Stakeholders]
@@ -4900,6 +5486,12 @@ paths:
           schema:
             type: string
           description: ID of the space.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         content:
           application/json:
@@ -4931,6 +5523,11 @@ paths:
               examples:
                 stakeholder:
                   $ref: '#/components/examples/Stakeholder'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5025,6 +5622,12 @@ paths:
           schema:
             type: string
           required: true
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         description: The new values.
         content:
@@ -5055,6 +5658,11 @@ paths:
               examples:
                 stakeholder:
                   $ref: '#/components/examples/Stakeholder'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5089,6 +5697,12 @@ paths:
           schema:
             type: string
           description: ID of the stakeholder.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -5105,6 +5719,11 @@ paths:
               examples:
                 deleted:
                   value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5117,6 +5736,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/trustCenterAccessRequests:
     get:
       tags: [Trust center]
@@ -5375,6 +5996,12 @@ paths:
           schema:
             type: string
           description: ID of the space.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         content:
           application/json:
@@ -5407,6 +6034,11 @@ paths:
               examples:
                 vendor:
                   $ref: '#/components/examples/Vendor'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5419,6 +6051,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/vendors/{vendor}:
     get:
       tags: [Vendors]
@@ -5503,6 +6137,12 @@ paths:
           schema:
             type: string
           required: true
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         description: The new values.
         content:
@@ -5535,6 +6175,11 @@ paths:
               examples:
                 vendor:
                   $ref: '#/components/examples/Vendor'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5547,6 +6192,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
     delete:
       tags: [Vendors]
       summary: Delete a vendor
@@ -5566,6 +6213,12 @@ paths:
           schema:
             type: string
           description: ID of the vendor.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -5582,6 +6235,11 @@ paths:
               examples:
                 deleted:
                   value: {}
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5594,6 +6252,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/vendors/{vendor}:archive:
     post:
       tags: [Vendors]
@@ -5615,6 +6275,12 @@ paths:
           schema:
             type: string
           description: ID of the vendor.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -5631,6 +6297,11 @@ paths:
               examples:
                 vendor:
                   $ref: '#/components/examples/Vendor'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5643,6 +6314,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/vendors/{vendor}:unarchive:
     post:
       tags: [Vendors]
@@ -5663,6 +6336,12 @@ paths:
           schema:
             type: string
           description: ID of the vendor.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -5679,6 +6358,11 @@ paths:
               examples:
                 vendor:
                   $ref: '#/components/examples/Vendor'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5691,6 +6375,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/vendors/{vendor}:overrideRiskRating:
     post:
       tags: [Vendors]
@@ -5712,6 +6398,12 @@ paths:
           schema:
             type: string
           description: ID of the vendor.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         content:
           application/json:
@@ -5749,6 +6441,11 @@ paths:
               examples:
                 vendor:
                   $ref: '#/components/examples/Vendor'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5761,6 +6458,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
   /v1/spaces/{space}/vendors/{vendor}:clearRiskRatingOverride:
     post:
       tags: [Vendors]
@@ -5781,6 +6480,12 @@ paths:
           schema:
             type: string
           description: ID of the vendor.
+        - name: Idempotency-Key
+          in: header
+          description: 'A text of your choice, at most 255 characters, new for every write, for example a UUID. If you do not get an answer, send the same request with the same key: it is carried out once. Kept for 24 hours.'
+          schema:
+            type: string
+            maxLength: 255
       responses:
         default:
           description: Any other error.
@@ -5797,6 +6502,11 @@ paths:
               examples:
                 vendor:
                   $ref: '#/components/examples/Vendor'
+          headers:
+            Idempotent-Replayed:
+              description: '`true` when this is the answer to an earlier request with the same `Idempotency-Key`.'
+              schema:
+                type: string
         "400":
           $ref: '#/components/responses/InvalidRequest'
         "401":
@@ -5809,6 +6519,8 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         "503":
           $ref: '#/components/responses/Unavailable'
+        "409":
+          $ref: '#/components/responses/Conflict'
 tags:
   - name: Authentication
     description: |

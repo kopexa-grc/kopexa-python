@@ -23,7 +23,7 @@ class Resource:
         return self._transport.call("GET", path).data
 
     def _delete(self, path: str) -> None:
-        self._transport.call("DELETE", path)
+        self._transport.call("DELETE", path, keyed=True)
 
     def _update(
         self,
@@ -34,16 +34,17 @@ class Resource:
         allow_unknown: bool,
     ) -> dict[str, Any]:
         paths, body = _input.changes(kind, changes, mask, allow_unknown=allow_unknown)
-        return self._transport.call("PATCH", path, params={"updateMask": paths}, body=body).data
+        params: dict[str, Param] = {"updateMask": paths}
+        return self._transport.call("PATCH", path, params=params, body=body, keyed=True).data
 
-    # -- one call that must not run twice ---------------------------------------
+    # -- one call that must not run twice: its key lets Kopexa see a repetition ----
 
     def _create(self, path: str, kind: str, record: object, allow_unknown: bool) -> dict[str, Any]:
         body = _input.check(kind, record, allow_unknown=allow_unknown)
-        return self._transport.call("POST", path, body=body, repeatable=False).data
+        return self._transport.call("POST", path, body=body, repeatable=False, keyed=True).data
 
     def _act(self, path: str, body: dict[str, object]) -> dict[str, Any]:
-        return self._transport.call("POST", path, body=body, repeatable=False).data
+        return self._transport.call("POST", path, body=body, repeatable=False, keyed=True).data
 
     # -- lists --------------------------------------------------------------------
 

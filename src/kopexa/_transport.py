@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -119,8 +120,11 @@ class Transport:
         params: Mapping[str, Param] | None = None,
         body: object = None,
         repeatable: bool = True,
+        keyed: bool = False,
     ) -> Reply:
-        """Makes one call. ``repeatable``: doing it twice is the same as once."""
+        """Makes one call. ``repeatable``: doing it twice is the same as once.
+        ``keyed``: Kopexa knows a repetition by its key and carries it out once."""
+        key = str(uuid.uuid4()) if keyed else ""
         url = self.api_url + path
         pairs = query(params or {})
         payload = None if body is None else encode(body)
@@ -144,6 +148,8 @@ class Transport:
             headers = self.auth.headers(method, url, token)
             if payload is not None:
                 headers["Content-Type"] = "application/json"
+            if key:
+                headers["Idempotency-Key"] = key
             attempt += 1
             answer = self._http.send(
                 method, url, headers=headers, params=pairs, body=payload, attempt=attempt
@@ -176,7 +182,9 @@ class Transport:
                         reset = _parse.rate_limit(answer.headers).reset
                         self._limiter.block(max(1.0, refusal.retry_after or reset or 0.0))
                         continue
-                    if answer.status < 500 or answer.status == 501:
+                    # The attempt whose answer was lost is still running.
+                    running = refusal.reason == "IDEMPOTENCY_KEY_IN_USE"
+                    if (answer.status < 500 or answer.status == 501) and not running:
                         raise refusal
                     # Kopexa's own 503 comes before a call runs; a proxy's may not.
                     lost = not (answer.status == 503 and refusal.code == "UNAVAILABLE")
@@ -184,7 +192,7 @@ class Transport:
 
             failures += 1
             uncertain = uncertain or lost
-            if lost and not repeatable:
+            if lost and not repeatable and not key:
                 again = False
             if not again or failures >= self._max_attempts or not budget.back_off(failures):
                 unknown = uncertain and method != "GET"

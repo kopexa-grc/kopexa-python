@@ -3,8 +3,8 @@
     uv run python scripts/generate.py          write
     uv run python scripts/generate.py --check  fail if the result differs
 
-Every operation needs an entry in OPERATIONS; an unknown one stops the script, so
-that a new method gets its name and its retry rule on purpose.
+The usual operations (list, get, create, update, delete, batchUpsert) name themselves.
+Any other needs an entry in OPERATIONS and stops the script until it has one.
 """
 
 from __future__ import annotations
@@ -24,58 +24,18 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "openapi" / "kopexa-api-v1.yaml"
 TARGET = ROOT / "src" / "kopexa" / "_generated"
 
-# operationId -> resource, method. None: the core uses it itself.
+# operationId -> resource, method, for what does not follow from the name.
+# None: the core uses it itself.
 OPERATIONS: dict[str, tuple[str, str] | None] = {
     "createAccessToken": None,
     "revokeAccessToken": None,
-    "listSpaces": ("spaces", "list"),
-    "listAssets": ("assets", "list"),
-    "createAsset": ("assets", "create"),
-    "getAsset": ("assets", "get"),
-    "updateAsset": ("assets", "update"),
-    "deleteAsset": ("assets", "delete"),
-    "batchUpsertAssets": ("assets", "batch_upsert"),
-    "listAssetKinds": ("asset_kinds", "list"),
-    "listIssues": ("issues", "list"),
-    "createIssue": ("issues", "create"),
-    "getIssue": ("issues", "get"),
-    "updateIssue": ("issues", "update"),
-    "deleteIssue": ("issues", "delete"),
-    "batchUpsertIssues": ("issues", "batch_upsert"),
-    "listIssueStates": ("issue_states", "list"),
-    "listMilestones": ("milestones", "list"),
-    "createMilestone": ("milestones", "create"),
-    "getMilestone": ("milestones", "get"),
-    "updateMilestone": ("milestones", "update"),
-    "deleteMilestone": ("milestones", "delete"),
-    "listKpis": ("kpis", "list"),
-    "createKpi": ("kpis", "create"),
-    "getKpi": ("kpis", "get"),
-    "updateKpi": ("kpis", "update"),
-    "deleteKpi": ("kpis", "delete"),
-    "listKpiMeasurements": ("kpi_measurements", "list"),
-    "deleteKpiMeasurement": ("kpi_measurements", "delete"),
-    "batchUpsertKpiMeasurements": ("kpi_measurements", "batch_upsert"),
-    "listObjectives": ("objectives", "list"),
-    "getObjective": ("objectives", "get"),
-    "listObjectiveStatusReports": ("objective_status_reports", "list"),
-    "listStakeholders": ("stakeholders", "list"),
-    "createStakeholder": ("stakeholders", "create"),
-    "getStakeholder": ("stakeholders", "get"),
-    "updateStakeholder": ("stakeholders", "update"),
-    "deleteStakeholder": ("stakeholders", "delete"),
-    "listTrustCenterAccessRequests": ("trust_center_access_requests", "list"),
-    "getTrustCenterAccessRequest": ("trust_center_access_requests", "get"),
-    "listVendors": ("vendors", "list"),
-    "createVendor": ("vendors", "create"),
-    "getVendor": ("vendors", "get"),
-    "updateVendor": ("vendors", "update"),
-    "deleteVendor": ("vendors", "delete"),
     "archiveVendor": ("vendors", "archive"),
     "unarchiveVendor": ("vendors", "unarchive"),
     "overrideVendorRiskRating": ("vendors", "override_risk_rating"),
     "clearVendorRiskRatingOverride": ("vendors", "clear_risk_rating_override"),
 }
+STANDARD = re.compile(r"(list|batchUpsert|create|get|update|delete)([A-Z]\w+)")
+KEY = "Idempotency-Key"
 
 # Records whose update mask names a field inside another one.
 NESTED = {"Vendor": ["review"]}
@@ -118,6 +78,20 @@ def doc(text: str, indent: str) -> str:
     body = "\n".join(line.rstrip() for line in body.split("\n"))
     end = "\n" + indent if len(lines) > 1 or body.endswith('"') else ""
     return f'{indent}"""{body}{end}"""'
+
+
+def method_of(operation: str) -> tuple[str, str] | None:
+    """The resource and the method: ``createAssetKind`` is ``asset_kinds.create``."""
+    if operation in OPERATIONS:
+        return OPERATIONS[operation]
+    match = STANDARD.fullmatch(operation)
+    if match is None:
+        raise GeneratorError(f"{operation}: give it a name in OPERATIONS")
+    verb, what = match.groups()
+    resource = snake(what)
+    if verb not in ("list", "batchUpsert"):
+        resource = resource[:-1] + "ies" if resource.endswith("y") else resource + "s"
+    return resource, snake(verb)
 
 
 class Generator:
@@ -264,10 +238,12 @@ class Generator:
                     continue
                 name = operation["operationId"]
                 found.add(name)
-                if name not in OPERATIONS:
-                    raise GeneratorError(f"{name}: give it a name in OPERATIONS")
-                entry = OPERATIONS[name]
+                entry = method_of(name)
                 if entry is not None:
+                    keyed = any(p["name"] == KEY for p in operation.get("parameters", []))
+                    if keyed == (verb == "get" or entry[1] == "batch_upsert"):
+                        # The core sends a key with every write but batches.
+                        raise GeneratorError(f"{name}: {KEY} is not where the SDK expects it")
                     result.setdefault(entry[0], []).append((entry[1], verb, path, operation))
         if gone := set(OPERATIONS) - found:
             raise GeneratorError(f"no longer in the API: {sorted(gone)}")

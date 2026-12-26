@@ -46,12 +46,18 @@ FIELDS: dict[str, dict[str, tuple[bool, str]]] = {
         "creator": (False, "Actor"),
         "fields": (True, "*"),
         "missingFields": (False, ""),
+        "parents": (False, "AssetParent"),
+        "externalUrl": (True, ""),
     },
     "AssetExternalKey": {"source": (True, ""), "type": (True, ""), "id": (True, "")},
     "AssetKind": {
         "slug": (True, ""),
         "displayName": (True, ""),
         "fields": (True, "AssetKindField"),
+        "name": (False, ""),
+        "system": (False, ""),
+        "etag": (True, ""),
+        "similarTo": (True, ""),
     },
     "AssetKindChoice": {"value": (True, ""), "displayName": (True, "")},
     "AssetKindField": {
@@ -64,6 +70,12 @@ FIELDS: dict[str, dict[str, tuple[bool, str]]] = {
         "min": (True, ""),
         "max": (True, ""),
     },
+    "AssetParent": {
+        "name": (True, ""),
+        "displayName": (True, ""),
+        "externalKey": (True, "AssetExternalKey"),
+    },
+    "AssetParents": {"keys": (True, "ParentKey")},
     "Assignee": {"id": (True, ""), "email": (True, ""), "displayName": (False, "")},
     "BatchUpsertAssetsResponse": {"results": (True, "UpsertAssetResult")},
     "BatchUpsertIssuesResponse": {"results": (True, "UpsertIssueResult")},
@@ -192,6 +204,7 @@ FIELDS: dict[str, dict[str, tuple[bool, str]]] = {
         "kpis": (False, "ReportedKPI"),
         "createTime": (False, ""),
     },
+    "ParentKey": {"externalType": (True, ""), "externalId": (True, "")},
     "ProtectionNeed": {
         "confidentiality": (True, ""),
         "integrity": (True, ""),
@@ -218,6 +231,7 @@ FIELDS: dict[str, dict[str, tuple[bool, str]]] = {
         "actor": (True, "Actor"),
         "time": (True, ""),
     },
+    "SkippedParent": {"key": (True, "ParentKey"), "reason": (True, "SkippedParentReason")},
     "Space": {"name": (True, ""), "displayName": (True, ""), "createTime": (True, "")},
     "Stakeholder": {
         "name": (False, ""),
@@ -249,6 +263,8 @@ FIELDS: dict[str, dict[str, tuple[bool, str]]] = {
         "location": (True, ""),
         "onCreate": (True, "UpsertAssetOnCreate"),
         "fields": (True, "*"),
+        "parents": (True, "AssetParents"),
+        "externalUrl": (True, ""),
     },
     "UpsertAssetOnCreate": {
         "description": (True, ""),
@@ -261,6 +277,7 @@ FIELDS: dict[str, dict[str, tuple[bool, str]]] = {
         "rejection": (True, "AssetUpsertRejection"),
         "field": (True, ""),
         "asset": (True, "Asset"),
+        "skippedParents": (True, "SkippedParent"),
     },
     "UpsertIssue": {
         "externalType": (True, ""),
@@ -338,6 +355,7 @@ ENUMS: dict[str, list[str]] = {
         "CRITICALITY_HIGH",
         "CRITICALITY_VERY_HIGH",
     ],
+    "SkippedParentReason": ["SKIPPED_PARENT_REASON_NOT_FOUND", "SKIPPED_PARENT_REASON_CYCLE"],
     "AssetUpsertOutcome": [
         "UPSERT_OUTCOME_CREATED",
         "UPSERT_OUTCOME_UPDATED",
