@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* asset kinds, links and parents of assets, and safe retries of every write ([#3](https://github.com/kopexa-grc/kopexa-python/issues/3)) ([27e8aac](https://github.com/kopexa-grc/kopexa-python/commit/27e8aacb9472ac62cf597a404e197cf4bd709b6b))
+
 ## 0.1.0 (2026-12-26)
 
 
