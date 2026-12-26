@@ -194,7 +194,9 @@ def test_a_cut_connection(server):
         server.behave = cut
         with pytest.raises(kopexa.UncertainError):
             c.assets.create("1", {"displayName": "x"})
-        assert len(server.paths("/v1/spaces/1/assets")) == 1
+        sent = server.paths("/v1/spaces/1/assets")
+        assert len(sent) == 4
+        assert len({call[2]["Idempotency-Key"] for call in sent}) == 1
 
 
 def test_an_answer_cut_short(server):

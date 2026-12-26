@@ -326,6 +326,14 @@ yet.
 More values can be added later.
 """
 
+type SkippedParentReason = (
+    Literal["SKIPPED_PARENT_REASON_NOT_FOUND", "SKIPPED_PARENT_REASON_CYCLE"] | str
+)
+"""Why a parent was not linked.
+
+More values can be added later.
+"""
+
 type StakeholderLevel = Literal["STAKEHOLDER_LEVEL_LOW", "STAKEHOLDER_LEVEL_HIGH"] | str
 """How much of something a stakeholder has.
 
@@ -487,8 +495,8 @@ class Asset(TypedDict, total=False):
     managedBy: ManagedBy
     """The app or integration that maintains the asset. Missing if none does. What
     an app maintains can only be changed by that app: name, inventory number,
-    serial number, manufacturer, model, operating system, `portable` and
-    location.
+    serial number, manufacturer, model, operating system, `portable`, location
+    and `external_url`.
     """
     protectionNeed: ProtectionNeed
     """How much protection the asset needs, taking into account the assets and
@@ -507,6 +515,15 @@ class Asset(TypedDict, total=False):
     """
     missingFields: list[str]
     """Names of required fields without a value."""
+    parents: list[AssetParent]
+    """What the asset depends on, whoever made the link. A parent takes over the
+    highest protection need of the assets that depend on it.
+    """
+    externalUrl: str
+    """Link to the record in the other system, so that people get there from
+    Kopexa. Starts with `https://`, at most 2,048 characters. Needs an external
+    key.
+    """
 
 
 class AssetExternalKey(TypedDict, total=False):
@@ -530,12 +547,25 @@ class AssetKind(TypedDict, total=False):
     slug: str
     """What the API calls the kind, for example `HARDWARE` or `VIRTUAL_MACHINE`.
     Kinds of Kopexa have the same slug in every space; those of a space start
-    with `X_`.
+    with `X_`, followed by capital letters, digits and underscores. Fixed when
+    the kind is created.
     """
     displayName: str
     """What people call it, in the language of the caller."""
     fields: list[AssetKindField]
     """The fields of its assets, in the order of the form."""
+    name: str
+    """Resource name of the kind: `spaces/{space}/assetKinds/{slug}`."""
+    system: bool
+    """Whether the kind is one of Kopexa's. Its name is fixed and it cannot be
+    deleted.
+    """
+    etag: str
+    """The state you read. Send it back with an update."""
+    similarTo: str
+    """Slug of the kind a new one resembles, for example `HARDWARE`. Required when
+    creating a kind, not returned.
+    """
 
 
 class AssetKindChoice(TypedDict, total=False):
@@ -571,6 +601,26 @@ class AssetKindField(TypedDict, total=False):
     """Smallest number accepted."""
     max: float | str
     """Largest number accepted."""
+
+
+class AssetParent(TypedDict, total=False):
+    """AssetParent is an asset another one depends on."""
+
+    name: str
+    """The parent, "spaces/{space}/assets/{asset}"."""
+    displayName: str
+    """Its name."""
+    externalKey: AssetExternalKey
+    """Its key in the system it comes from; absent for an asset without one."""
+
+
+class AssetParents(TypedDict, total=False):
+    """AssetParents are the assets of a source another one depends on."""
+
+    keys: list[ParentKey]
+    """At most 200. Parents can be records of the same call, in any order; others
+    must exist already.
+    """
 
 
 class Assignee(TypedDict, total=False):
@@ -1004,6 +1054,15 @@ class ObjectiveStatusReport(TypedDict, total=False):
     """When the report was written."""
 
 
+class ParentKey(TypedDict, total=False):
+    """ParentKey names an asset of the source of the call."""
+
+    externalType: str
+    """Kind of record in the other system, as in `UpsertAsset.external_type`."""
+    externalId: str
+    """ID of the record in the other system."""
+
+
 class ProtectionNeed(TypedDict, total=False):
     """Protection need per goal, from 0 (not relevant) to 5 (critical). A missing
     value has not been assessed yet.
@@ -1062,6 +1121,15 @@ class RiskRatingOverride(TypedDict, total=False):
     """Who set the rating. Returned only when you get a single vendor."""
     time: str | datetime
     """When the rating was set."""
+
+
+class SkippedParent(TypedDict, total=False):
+    """SkippedParent is a parent that was left out. The record and its other links
+    are written.
+    """
+
+    key: ParentKey
+    reason: SkippedParentReason
 
 
 class Space(TypedDict, total=False):
@@ -1163,6 +1231,16 @@ class UpsertAsset(TypedDict, total=False):
     """Values of the fields the space gave the kind, by name. Fields you do not
     name stay as they are; `null` empties one.
     """
+    parents: AssetParents
+    """What the asset depends on, among the assets of this source. Leave it out to
+    keep the links; an empty list removes them. Links to other assets are never
+    touched. Once an app has sent this field, only the app changes the links
+    between its assets.
+    """
+    externalUrl: str
+    """Link to the record in the other system, starting with `https://`. At most
+    2,048 characters.
+    """
 
 
 class UpsertAssetOnCreate(TypedDict, total=False):
@@ -1191,6 +1269,8 @@ class UpsertAssetResult(TypedDict, total=False):
     """
     asset: Asset
     """The asset. Missing if the record was rejected."""
+    skippedParents: list[SkippedParent]
+    """Parents that were not linked."""
 
 
 class UpsertIssue(TypedDict, total=False):

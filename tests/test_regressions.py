@@ -34,7 +34,7 @@ def app(**options):
 
 def test_an_unusable_200_to_a_write_names_its_status():
     with pytest.raises(kopexa.UncertainError) as caught:
-        client(FakeKopexa(answer(b"<html>"))).assets.create("1", {"displayName": "x"})
+        client(FakeKopexa(*[answer(b"<html>")] * 4)).assets.create("1", {"displayName": "x"})
     assert caught.value.status == 200
 
 
@@ -45,7 +45,7 @@ def test_a_malformed_proxy_in_the_environment_raises_our_error(monkeypatch):
         app(api_url="https://a.test").spaces.list_page()
 
 
-# -- a create that arrived must never be sent again -----------------------------
+# -- a create that may have arrived is only repeated with its key -----------------------------
 
 
 @pytest.fixture
@@ -89,7 +89,7 @@ class Tunnel:
     def __init__(self, certificate, end, status=b"200 OK"):
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(certificate)
-        self.end, self.status, self.received = end, status, 0
+        self.end, self.status, self.keys = end, status, []
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
         threading.Thread(target=self.serve, daemon=True).start()
@@ -109,8 +109,7 @@ class Tunnel:
             connection.close()
             return
         secure = self.context.wrap_socket(connection, server_side=True)
-        self.read_head(secure)
-        self.received += 1
+        self.keys.append(key_in(self.read_head(secure)))
         if self.end == "reset":
             secure.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         secure.close()
@@ -120,6 +119,12 @@ class Tunnel:
         data = b""
         while b"\r\n\r\n" not in data and (more := connection.recv(4096)):
             data += more
+        return data
+
+
+def key_in(head):
+    [line] = [x for x in head.split(b"\r\n") if x.startswith(b"Idempotency-Key: ")]
+    return line
 
 
 def signed_in(**options):
@@ -130,12 +135,13 @@ def signed_in(**options):
 
 
 @pytest.mark.parametrize("end", ["close", "reset"])
-def test_a_create_lost_behind_a_proxy_is_sent_once(tls, end):
+def test_a_create_lost_behind_a_proxy_is_repeated_with_its_key(tls, end):
     proxy = Tunnel(tls, end)
     c = signed_in(api_url="https://api.test", proxies={"https": proxy.url}, ca_bundle=tls)
     with pytest.raises(kopexa.UncertainError):
         c.issues.create("1", {"displayName": "x"})
-    assert proxy.received == 1
+    assert len(proxy.keys) == 4
+    assert len(set(proxy.keys)) == 1
     proxy.listener.close()
 
 
@@ -157,7 +163,7 @@ def test_the_callers_own_error_says_nothing_about_ours():
                 connection, _ = listener.accept()
             except OSError:
                 return
-            received.append(connection.recv(65536))
+            received.append(key_in(connection.recv(65536)))
             connection.close()
 
     threading.Thread(target=serve, daemon=True).start()
@@ -167,7 +173,8 @@ def test_the_callers_own_error_says_nothing_about_ours():
     except requests.ConnectionError:  # "another system is down, so open a ticket"
         with pytest.raises(kopexa.UncertainError):
             c.issues.create("1", {"displayName": "x"})
-    assert len(received) == 1
+    assert len(received) == 4
+    assert len(set(received)) == 1
     listener.close()
 
 

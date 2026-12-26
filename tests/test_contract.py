@@ -59,7 +59,7 @@ def calls_of(method):
     ]
 
 
-def test_what_is_never_repeated():
+def test_what_only_its_key_makes_repeatable():
     for resource in vars(resources).values():
         if not (inspect.isclass(resource) and issubclass(resource, Resource)):
             continue
@@ -104,12 +104,37 @@ def test_an_unknown_operation_stops_the_generator(generator):
     import yaml
 
     spec = yaml.safe_load(generator.SOURCE.read_text())
-    spec["paths"]["/v1/new"] = {"get": {"operationId": "listNews"}}
-    with pytest.raises(generator.GeneratorError, match="listNews"):
+    spec["paths"]["/v1/new"] = {"get": {"operationId": "publishNews"}}
+    with pytest.raises(generator.GeneratorError, match="publishNews"):
         generator.Generator(spec).files()
-    del spec["paths"]["/v1/new"], spec["paths"]["/v1/spaces"]
+    del spec["paths"]["/v1/new"], spec["paths"]["/v1/spaces/{space}/vendors/{vendor}:archive"]
     with pytest.raises(generator.GeneratorError, match="no longer in the API"):
         generator.Generator(spec).files()
+
+
+def test_a_write_without_a_key_stops_the_generator(generator):
+    import yaml
+
+    spec = yaml.safe_load(generator.SOURCE.read_text())
+    create = spec["paths"]["/v1/spaces/{space}/assets"]["post"]
+    create["parameters"] = [p for p in create["parameters"] if p["name"] != "Idempotency-Key"]
+    with pytest.raises(generator.GeneratorError, match="createAsset"):
+        generator.Generator(spec).files()
+
+
+@pytest.mark.parametrize(
+    ("operation", "method"),
+    [
+        ("listAssetKinds", ("asset_kinds", "list")),
+        ("updateAssetKind", ("asset_kinds", "update")),
+        ("batchUpsertKpiMeasurements", ("kpi_measurements", "batch_upsert")),
+        ("getPolicy", ("policies", "get")),
+        ("archiveVendor", ("vendors", "archive")),
+        ("createAccessToken", None),
+    ],
+)
+def test_usual_operations_name_themselves(generator, operation, method):
+    assert generator.method_of(operation) == method
 
 
 def test_the_import_stays_light():

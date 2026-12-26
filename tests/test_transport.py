@@ -57,12 +57,47 @@ def test_repeated_when_twice_is_as_good_as_once(call, bad):
 
 @pytest.mark.parametrize("call", ONCE)
 @pytest.mark.parametrize("bad", UNCERTAIN)
-def test_never_repeated_when_that_could_do_it_twice(call, bad):
+def test_repeated_with_the_same_key(call, bad):
     fake = FakeKopexa(bad, FINE)
+    CALLS[call](client(fake))
+    first, second = (c.headers["Idempotency-Key"] for c in fake.calls)
+    assert first == second
+
+
+@pytest.mark.parametrize("call", ONCE)
+@pytest.mark.parametrize("bad", UNCERTAIN)
+def test_uncertain_when_no_attempt_gets_an_answer(call, bad):
+    # The caller's next attempt would have another key.
+    fake = FakeKopexa(*[bad] * 4)
     with pytest.raises(kopexa.UncertainError, match="nobody knows") as caught:
         CALLS[call](client(fake))
-    assert len(fake.calls) == 1
+    assert len(fake.calls) == 4
     assert caught.value.status == getattr(bad, "status", None)
+
+
+def test_every_write_has_a_key_of_its_own():
+    writes = [call for call in CALLS if call not in ("read", "batch")]
+    fake = FakeKopexa(*[FINE] * len(writes))
+    c = client(fake)
+    for call in writes:
+        CALLS[call](c)
+    assert len({made.headers["Idempotency-Key"] for made in fake.calls}) == len(writes)
+
+
+@pytest.mark.parametrize("call", ["read", "batch"])
+def test_reads_and_batches_have_no_key(call):
+    fake = FakeKopexa(FINE)
+    CALLS[call](client(fake))
+    assert "Idempotency-Key" not in fake.calls[0].headers
+
+
+def test_waits_for_the_first_attempt_to_end():
+    running = refusal(409, 10, "IDEMPOTENCY_KEY_IN_USE")
+    fake = FakeKopexa(BROKEN, running, FINE)
+    CALLS["create"](client(fake))
+    assert len(fake.calls) == 3
+    with pytest.raises(kopexa.UncertainError):
+        CALLS["create"](client(FakeKopexa(BROKEN, *[running] * 3)))
 
 
 @pytest.mark.parametrize("call", CALLS)
