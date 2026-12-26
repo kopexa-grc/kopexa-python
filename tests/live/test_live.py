@@ -51,31 +51,40 @@ def test_login_and_spaces(client):
 
 def test_assets_from_first_sync_to_disposal(client):
     created = list(client.assets.batch_upsert(SPACE, records()))
-    assert {r["outcome"] for r in created} == {"CREATED"}, created[0]
+    assert {r["outcome"] for r in created} == {"UPSERT_OUTCOME_CREATED"}, created[0]
     again = list(client.assets.batch_upsert(SPACE, records()))
-    assert {r["outcome"] for r in again} == {"UNCHANGED"}
+    assert {r["outcome"] for r in again} == {"UPSERT_OUTCOME_UNCHANGED"}
     listed = {
         a["name"]
         for a in client.assets.list(SPACE, external_type="sdk-test", page_size=100)
-        if a["externalId"].startswith(RUN)
+        if a["externalKey"]["id"].startswith(RUN)
     }
     assert listed == {r["asset"]["name"] for r in created}
     name = min(listed)
     assert client.assets.update(name, {"model": "X1"})["model"] == "X1"
     assert not client.assets.update(name, {"model": None}).get("model")
-    disposed = list(client.assets.batch_upsert(SPACE, records(status="DISPOSED")))
-    assert {r["outcome"] for r in disposed} == {"UPDATED"}
+    disposed = list(client.assets.batch_upsert(SPACE, records(status="ASSET_STATUS_DISPOSED")))
+    assert {r["outcome"] for r in disposed} == {"UPSERT_OUTCOME_UPDATED"}
+    for asset in listed:  # leave nothing behind, and meet the rate limit on the way
+        client.assets.delete(asset)
 
 
 def test_a_rejected_record_is_a_result(client):
     bad = {**records()[0], "kind": "NO_SUCH_KIND", "externalId": f"{RUN}-bad"}
     [result] = client.assets.batch_upsert(SPACE, [bad])
-    assert result["outcome"] == "REJECTED"
+    assert result["outcome"] == "UPSERT_OUTCOME_REJECTED"
     assert result["rejection"]
 
 
 def test_one_asset(client):
-    asset = client.assets.create(SPACE, {"displayName": f"sdk-{RUN}-one", "kind": "HARDWARE"})
+    asset = client.assets.create(
+        SPACE,
+        {
+            "displayName": f"sdk-{RUN}-one",
+            "kind": "HARDWARE",
+            "externalKey": {"type": "sdk-test", "id": f"{RUN}-one"},
+        },
+    )
     assert client.assets.get(asset["name"])["displayName"] == f"sdk-{RUN}-one"
     client.assets.delete(asset["name"])
     with pytest.raises(kopexa.NotFoundError):

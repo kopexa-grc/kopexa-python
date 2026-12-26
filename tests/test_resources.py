@@ -208,7 +208,9 @@ def records(count):
 
 def echo(request):
     items = request.json["assets"]
-    return answer({"results": [{"outcome": "CREATED", "asset": item} for item in items]})
+    return answer(
+        {"results": [{"outcome": "UPSERT_OUTCOME_CREATED", "asset": item} for item in items]}
+    )
 
 
 @pytest.mark.parametrize(
@@ -233,7 +235,7 @@ def test_a_batch_reads_no_further_than_it_sends():
 
 
 def test_a_batch_after_an_uncertain_end():
-    fake = FakeKopexa(BROKEN, answer({"results": [{"outcome": "UNCHANGED"}]}), echo)
+    fake = FakeKopexa(BROKEN, answer({"results": [{"outcome": "UPSERT_OUTCOME_UNCHANGED"}]}), echo)
     results = list(client(fake).assets.batch_upsert("1", records(1)))
     assert results[0]["repeated"] is True
 
@@ -286,17 +288,13 @@ def test_none_in_a_batch():
     ]
 
 
-def test_who_names_the_source():
+def test_kopexa_names_the_source_itself():
     fake = FakeKopexa(echo)
-    with pytest.raises(kopexa.InvalidInputError):
-        client(fake).assets.batch_upsert("1", [], source="netbox")
-    with pytest.raises(kopexa.InvalidInputError):
-        client(fake, token="kpx_a").assets.batch_upsert("1", [])
-    list(client(fake, token="kpx_a").assets.batch_upsert("1", records(1), source="netbox"))
-    assert fake.calls[0].json["source"] == "netbox"
+    list(client(fake).assets.batch_upsert("1", records(1)))
+    assert set(fake.calls[0].json) == {"assets"}
 
 
-@pytest.mark.parametrize("wrong", [{"displayName": "x"}, "x", b"x"])
+@pytest.mark.parametrize("wrong", [{"displayName": "x"}, "x", b"x", None, 5])
 def test_one_record_is_no_list(wrong):
     with pytest.raises(kopexa.InvalidInputError, match="list"):
         client(FakeKopexa()).assets.batch_upsert("1", wrong)

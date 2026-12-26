@@ -1,6 +1,7 @@
 """Python SDK for the Kopexa API."""
 
-from ._version import VERSION as __version__
+from importlib.metadata import version
+
 from .client import Kopexa
 from .errors import (
     APIError,
@@ -19,6 +20,8 @@ from .errors import (
 )
 from .keys import AppKey
 from .manifest import AppManifest, install_link, new_state, read_installation, read_registration
+
+__version__ = version("kopexa")
 
 __all__ = [
     "APIError",

@@ -109,9 +109,11 @@ def camel(name: str) -> str:
 
 
 def doc(text: str, indent: str) -> str:
-    lines = re.sub(r"\n{3,}", "\n\n", text.strip()).replace("\\", "\\\\").replace(
-        '"""', "'''"
-    ).splitlines() or [""]
+    # The SDK signs in as an app only, so what the API says about its other
+    # kind of token would mislead.
+    text = re.sub(r"[^.\n][^.]*\bAPI\s+tokens?\b[^.]*\.", "", text)
+    text = re.sub(r"\n{3,}", "\n\n", text.strip())
+    lines = text.replace("\\", "\\\\").replace('"""', "'''").splitlines() or [""]
     body = ("\n" + indent).join(line.rstrip() for line in lines)
     body = "\n".join(line.rstrip() for line in body.split("\n"))
     end = "\n" + indent if len(lines) > 1 or body.endswith('"') else ""
@@ -217,6 +219,11 @@ class Generator:
 
     def fields(self) -> str:
         table: dict[str, dict[str, tuple[bool, str]]] = {}
+        enums = {
+            self.names[name]: next(s["enum"] for s in self.schemas[name]["anyOf"] if "enum" in s)
+            for name in sorted(self.schemas)
+            if self.is_enum(name)
+        }
         for name, schema in sorted(self.schemas.items(), key=lambda s: self.names[s[0]]):
             if self.is_enum(name):
                 continue
@@ -227,7 +234,7 @@ class Generator:
                 inner = ""
                 if ref == "google.protobuf.Struct":
                     inner = "*"
-                elif ref in self.names and not self.is_enum(ref):
+                elif ref in self.names:
                     inner = self.names[ref]
                 row[field] = (not value.get("readOnly", False), inner)
             table[self.names[name]] = row
@@ -237,9 +244,10 @@ class Generator:
         return "\n".join(
             [
                 HEADER,
-                '"""Which fields a record has: whether they can be written, and what is in them',
-                '("*": anything)."""\n',
+                '"""Which fields a record has: whether they can be written, and what is in them:',
+                'a record, one of the ENUMS, or "*" for anything."""\n',
                 f"FIELDS: dict[str, dict[str, tuple[bool, str]]] = {table!r}\n",
+                f"ENUMS: dict[str, list[str]] = {enums!r}\n",
                 f"NESTED: dict[str, list[str]] = {NESTED!r}\n",
                 f"CLEARABLE: dict[str, list[str]] = {CLEARABLE!r}\n",
             ]
@@ -330,7 +338,7 @@ class Generator:
             who, base = self.address("/".join(parts[:-1]), parts[-1])
             return [
                 f"    def batch_upsert(self, {who[0]}, records: Iterable[{record}], *, "
-                f"source: str | None = None, allow_unknown_fields: bool = False) "
+                "allow_unknown_fields: bool = False) "
                 f"-> Iterator[{outcome}]:",
                 doc(
                     about + "\n\nTakes any number of records and sends them in calls of 200 while "
@@ -339,7 +347,7 @@ class Generator:
                     "        ",
                 ),
                 f'        return cast("Iterator[{outcome}]", self._batch({base}, "{items}", '
-                f'"{record}", records, source, allow_unknown_fields))',
+                f'"{record}", records, allow_unknown_fields))',
             ]
         if name == "create":
             record = self.annotation(self.body(operation))

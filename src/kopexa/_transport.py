@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from . import _parse
-from ._auth import Auth
+from ._auth import AppAuth
 from ._clock import Budget, Clock
 from ._http import HTTP, Answer, NoAnswer
 from ._limiter import Limiter
@@ -81,7 +81,7 @@ class Transport:
         self._max_wait = max_wait
         self._max_attempts = max_attempts
         self._closed = False
-        self.auth: Auth
+        self.auth: AppAuth
 
     def send_form(
         self, method: str, url: str, form: dict[str, str], headers: dict[str, str]
@@ -121,18 +121,26 @@ class Transport:
         repeatable: bool = True,
     ) -> Reply:
         """Makes one call. ``repeatable``: doing it twice is the same as once."""
-        if self._closed:
-            raise ConfigurationError("this client is closed")
         url = self.api_url + path
         pairs = query(params or {})
         payload = None if body is None else encode(body)
         budget = Budget(self._clock, self._max_wait)
         uncertain = renewed = False
-        attempt = 0
+        attempt = failures = 0
 
         while True:
-            self._limiter.wait(budget)
-            token = self.auth.token(budget)
+            token, stopped = "", None
+            try:
+                if self._closed:
+                    raise ConfigurationError("this client is closed")
+                self._limiter.wait(budget)
+                token = self.auth.token(budget)
+            except KopexaError as reason:
+                stopped = reason
+            if stopped is not None:
+                if uncertain and method != "GET":
+                    raise UncertainError(f"nobody knows whether this was done; then: {stopped}")
+                raise stopped
             headers = self.auth.headers(method, url, token)
             if payload is not None:
                 headers["Content-Type"] = "application/json"
@@ -154,11 +162,10 @@ class Transport:
                     # A proxy's own page, or an answer cut short.
                     lost, again, problem = True, True, "the answer is not one of Kopexa's"
                     error = ConnectionError(problem)
-                elif answer.status == 401 and self.auth.renewable and not renewed:
+                elif answer.status == 401 and not renewed:
                     # Refused before anything ran, so this is safe for every call.
                     self.auth.invalidate(token)
                     renewed = True
-                    attempt -= 1
                     continue
                 elif answer.status == 404 and method == "DELETE" and uncertain:
                     return Reply({}, True)
@@ -175,10 +182,11 @@ class Transport:
                     lost = not (answer.status == 503 and refusal.code == "UNAVAILABLE")
                     again, problem, error = True, f"HTTP {answer.status}", refusal
 
+            failures += 1
             uncertain = uncertain or lost
             if lost and not repeatable:
                 again = False
-            if not again or attempt >= self._max_attempts or not budget.back_off(attempt):
+            if not again or failures >= self._max_attempts or not budget.back_off(failures):
                 unknown = uncertain and method != "GET"
                 if unknown and not (repeatable and isinstance(error, ServerError)):
                     raise UncertainError(

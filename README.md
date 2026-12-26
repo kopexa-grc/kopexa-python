@@ -5,7 +5,7 @@
 Calls the [Kopexa](https://kopexa.com) API from Python. It signs in as your app,
 renews tokens, respects rate limits and repeats failed calls where that is safe.
 
-Python 3.12 or newer. In development: the interface may still change, and the
+CPython and PyPy 3.12 or newer. In development: the interface may still change, and the
 package is not on PyPI yet.
 
 ## Quick start
@@ -18,19 +18,17 @@ with Kopexa(app_id="482913057", installation_id="...", private_key=pem) as kopex
         print(asset["displayName"])
 ```
 
-Keep one client and share it between threads. A script can use an API token
-instead: `Kopexa(token="kpx_...")`.
+Keep one client and share it between threads.
 
 Records are dictionaries with the field names of the API. Type checkers know
-them all (`kopexa._generated.types`), and a misspelled field raises an error
-before anything is sent.
+them all, and a misspelled field or value raises an error before anything is sent.
 
 ## Sending many records
 
 ```python
 results = kopexa.assets.batch_upsert("spaces/123", records)  # any iterable
 for result in results:
-    if result["outcome"] == "REJECTED":
+    if result["outcome"] == "UPSERT_OUTCOME_REJECTED":
         print(result["record"], result["rejection"])
 ```
 
@@ -105,7 +103,7 @@ If a batch run fails, `error.confirmed` says how many records were answered.
 | Argument | Default | |
 |---|---|---|
 | `timeout` | `(10, 60)` | Seconds to connect and to wait for an answer |
-| `max_wait` | `120` | Seconds one call may wait for limits and between attempts |
+| `max_wait` | `120` | Seconds one call may wait for limits and between attempts, not counting the answers |
 | `max_attempts` | `4` | How often a failing call is tried |
 | `proxies`, `ca_bundle` | environment | As for `requests` |
 

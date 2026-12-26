@@ -3,9 +3,10 @@ import pickle
 from datetime import UTC, datetime
 
 import pytest
-from support import BROKEN, NEVER_SENT, FakeClock, FakeKopexa, answer, client, refusal
+from support import BROKEN, KEY, NEVER_SENT, FakeClock, FakeKopexa, answer, client, refusal
 
 import kopexa
+from kopexa import _parse
 from kopexa._http import NoAnswer
 
 NAME = "spaces/1/assets/2"
@@ -19,7 +20,7 @@ CALLS = {
 }
 REPEATABLE = ["read", "update", "delete", "batch"]
 ONCE = ["create", "action"]
-FINE = answer({"name": NAME, "results": [{"outcome": "CREATED"}]})
+FINE = answer({"name": NAME, "results": [{"outcome": "UPSERT_OUTCOME_CREATED"}]})
 
 SAFE = [  # Kopexa did nothing: every call may be repeated
     NEVER_SENT,
@@ -83,15 +84,6 @@ def test_a_refused_token_is_renewed_once(call):
     with pytest.raises(kopexa.AuthenticationError):
         CALLS[call](client(fake))
     assert len(fake.calls) == 2
-
-
-def test_an_api_token_is_not_renewed():
-    fake = FakeKopexa(refusal(401, 16))
-    with pytest.raises(kopexa.AuthenticationError):
-        client(fake, token="kpx_abc").spaces.list_page()
-    assert len(fake.calls) == 1
-    assert fake.calls[0].headers["Authorization"] == "Bearer kpx_abc"
-    assert "DPoP" not in fake.calls[0].headers
 
 
 @pytest.mark.parametrize("call", CALLS)
@@ -183,8 +175,8 @@ def test_an_answer_without_headers_does_not_lift_the_wait():
     used_up = answer({}, RateLimit_Remaining="0", RateLimit_Reset="30")
     clock = FakeClock()
     c = client(FakeKopexa(), clock)
-    c._transport._limiter.update(__import__("kopexa")._parse.rate_limit(used_up.headers))
-    c._transport._limiter.update(__import__("kopexa")._parse.rate_limit({}))
+    c._transport._limiter.update(_parse.rate_limit(used_up.headers))
+    c._transport._limiter.update(_parse.rate_limit({}))
     CALLS["read"](c)
     assert clock.slept == [30.25]
 
@@ -217,10 +209,9 @@ def test_a_closed_client():
 
 
 def test_nothing_to_give_back():
-    for options in ({}, {"token": "kpx_a"}):
-        fake = FakeKopexa()
-        client(fake, **options).close()
-        assert fake.revoked == []
+    fake = FakeKopexa()
+    client(fake).close()
+    assert fake.revoked == []
 
 
 def test_the_query():
@@ -257,9 +248,16 @@ def test_what_json_cannot_hold(value):
         {"app_id": "4x"},
         {"installation_id": "a b"},
         {"private_key": None},
-        {"token": "kpx_a", "app_id": "42"},
-        {"token": "kpi_a"},
-        {"token": "kpx_a\n"},
+        {"app_id": 42},
+        {"installation_id": None},
+        {"max_attempts": None},
+        {"max_wait": "5"},
+        {"timeout": 0},
+        {"timeout": (0, 5)},
+        {"timeout": 5},
+        {"ca_bundle": ""},
+        {"ca_bundle": False},
+        {"proxies": {"https": 5}},
         {"max_attempts": 0},
         {"max_wait": -1},
     ],
@@ -278,11 +276,13 @@ def test_settings_that_cannot_work(options):
         "https://a.test/v1",
         "https://u:p@a.test",
         "https://a.test:x",
+        5,
+        None,
     ],
 )
 def test_addresses_that_cannot_work(url):
     with pytest.raises(kopexa.ConfigurationError) as caught:
-        kopexa.Kopexa(token="kpx_a", api_url=url)
+        kopexa.Kopexa(app_id="1", installation_id="i", private_key=KEY, api_url=url)
     assert "u:p" not in str(caught.value)
 
 
@@ -292,8 +292,9 @@ def test_addresses_that_work():
         "http://127.0.0.1:1",
         "https://a.test/",
         "https://A.test:8443",
+        "https://[::1]:8443",
     ):
-        kopexa.Kopexa(token="kpx_a", api_url=url)
+        kopexa.Kopexa(app_id="1", installation_id="i", private_key=KEY, api_url=url)
 
 
 def test_a_client_keeps_its_secrets(caplog):
@@ -301,9 +302,6 @@ def test_a_client_keeps_its_secrets(caplog):
     c = client(FakeKopexa())
     c.spaces.list_page()
     assert repr(c) == "<Kopexa app 42 at https://api.example.test>"
-    assert repr(client(FakeKopexa(), token="kpx_secret")) == (
-        "<Kopexa API token at https://api.example.test>"
-    )
     with pytest.raises(TypeError, match="cannot be pickled"):
         pickle.dumps(c)
     with pytest.raises(TypeError, match="cannot be pickled"):

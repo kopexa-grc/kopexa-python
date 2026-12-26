@@ -117,8 +117,7 @@ class FakeKopexa:
 
 
 def client(fake: FakeKopexa, clock: Clock | None = None, **options: Any) -> Kopexa:
-    if "token" not in options:
-        options = {"app_id": "42", "installation_id": "inst_1", "private_key": KEY, **options}
+    options = {"app_id": "42", "installation_id": "inst_1", "private_key": KEY, **options}
     made = Kopexa(api_url=API, clock=clock or FakeClock(), **options)
     made._transport._http = fake  # type: ignore[assignment]
     return made

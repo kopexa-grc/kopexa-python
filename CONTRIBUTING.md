@@ -15,5 +15,11 @@ make generate   # after a change to openapi/ or scripts/generate.py
 - Commits and pull request titles follow
   [Conventional Commits](https://www.conventionalcommits.org).
 
+## Releases
+
+Release Please keeps a pull request open with the next version and the changelog.
+Merging it sets the tag `v1.2.3` and publishes to PyPI. The version stands in no
+file; the package takes it from the tag.
+
 Please report security problems as described in [SECURITY.md](SECURITY.md), not as
 an issue.

@@ -136,7 +136,7 @@ def test_strange_bodies(body):
 
 
 def test_a_message_never_repeats_a_secret():
-    e = error(500, b"token kpi_abc.def kpx_12345 eyJhbGci.eyJpc3Mi.c2ln end")
+    e = error(500, b"token kpi_abc.def kpi_12345 eyJhbGci.eyJpc3Mi.c2ln end")
     assert str(e) == "HTTP 500: token [removed] [removed] [removed] end"
 
 

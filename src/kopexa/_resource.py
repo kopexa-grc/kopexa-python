@@ -62,6 +62,8 @@ class Resource:
             token = page.get("nextPageToken")
             if not token:
                 return
+            if not isinstance(token, str):
+                raise KopexaError("the answer has no usable nextPageToken")
             if token in seen:
                 raise KopexaError("Kopexa sent the same page token twice")
             seen.add(token)
@@ -74,17 +76,11 @@ class Resource:
         items: str,
         kind: str,
         records: Iterable[object],
-        source: str | None,
         allow_unknown: bool,
     ) -> Iterator[dict[str, Any]]:
-        app = self._transport.auth.renewable
-        if app and source is not None:
-            raise InvalidInputError("source is for API tokens; for an app Kopexa sets it")
-        if not app and not source:
-            raise InvalidInputError("with an API token, source names the system of the records")
-        if isinstance(records, Mapping | str | bytes):
+        if isinstance(records, Mapping | str | bytes) or not isinstance(records, Iterable):
             raise InvalidInputError("records is a list of dictionaries")
-        return self._send_batches(path, items, kind, iter(records), source, allow_unknown)
+        return self._send_batches(path, items, kind, iter(records), allow_unknown)
 
     def _send_batches(
         self,
@@ -92,7 +88,6 @@ class Resource:
         items: str,
         kind: str,
         records: Iterator[object],
-        source: str | None,
         allow_unknown: bool,
     ) -> Iterator[dict[str, Any]]:
         confirmed = 0
@@ -109,8 +104,6 @@ class Resource:
                         for index, record in enumerate(batch)
                     ]
                 }
-                if source is not None:
-                    body["source"] = source
                 reply = self._transport.call("POST", path, body=body)
                 results = _items(reply.data, "results")
                 if len(results) != len(batch):

@@ -282,5 +282,6 @@ def test_budget():
     budget = Budget(clock, 10)
     assert budget.wait(6)
     assert not budget.wait(5)
-    assert budget.wait(4)
-    assert clock.slept == [6, 4]
+    assert budget.wait(3, spread=0.5)
+    assert budget.wait(0.75, spread=0.5)  # never more than what is left
+    assert clock.slept == [6, 3.25, 0.75]

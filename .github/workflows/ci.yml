@@ -29,6 +29,10 @@ jobs:
       - run: uv run ruff check
       - run: uv run mypy
       - run: uv build
+      - name: Only the package is in the archives
+        run: |
+          tar tzf dist/*.tar.gz
+          ! tar tzf dist/*.tar.gz | grep -vE '^[^/]+/(src/kopexa/.*|README\.md|CHANGELOG\.md|LICENSE|PKG-INFO|pyproject\.toml|\.gitignore)$'
       - name: Known vulnerabilities in dependencies
         run: uv export --locked --no-emit-project -q -o /tmp/requirements.txt && uvx pip-audit==2.9.0 -r /tmp/requirements.txt --disable-pip
       - name: Workflows
@@ -42,7 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13", "3.14"]
+        # PyPy is pinned: hypothesis has no wheel for the next release yet.
+        python: ["3.12", "3.13", "3.14", "pypy-3.12.14"]
         resolution: [highest]
         include:
           - python: "3.12"

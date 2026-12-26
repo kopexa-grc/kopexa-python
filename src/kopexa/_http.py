@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import logging
 import ssl
 from collections.abc import Iterator, Mapping
@@ -17,6 +18,15 @@ from ._clock import Clock
 log = logging.getLogger("kopexa")
 
 _CONNECTIONS = 20
+_FAILURES = (
+    OSError,  # with all of requests' own
+    urllib3.exceptions.HTTPError,
+    http.client.HTTPException,
+    # What requests makes of a malformed proxy in the environment.
+    ValueError,
+    TypeError,
+)
+"""Nothing wider: a job queue stops a job by raising its own exception in here."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +57,11 @@ class _Headers(requests.auth.AuthBase):
 
 
 def _causes(error: BaseException) -> Iterator[BaseException]:
-    """The error with all it wraps; urllib3 keeps causes in ``reason`` and ``args``."""
+    """The error with all it wraps; urllib3 keeps causes in ``reason`` and ``args``.
+
+    Not ``__context__``: a caller who opens a ticket because another system is
+    down has that system's error there.
+    """
     todo, seen = [error], set[int]()
     while todo:
         current = todo.pop()
@@ -55,12 +69,15 @@ def _causes(error: BaseException) -> Iterator[BaseException]:
             continue
         seen.add(id(current))
         yield current
-        linked = [current.__cause__, current.__context__, getattr(current, "reason", None)]
-        todo += [e for e in [*linked, *current.args] if isinstance(e, BaseException)]
+        linked = [current.__cause__, getattr(current, "reason", None), *current.args]
+        todo += [e for e in linked if isinstance(e, BaseException)]
 
 
 def _explain(error: Exception) -> NoAnswer:
-    """Sorts a failure. The text names no URL: a proxy's may hold a password."""
+    """Sorts a failure. The text names no URL: a proxy's may hold a password.
+
+    ``sent=False`` only with proof: a write goes out again then.
+    """
     causes = list(_causes(error))
 
     def has(*kinds: type[BaseException]) -> bool:
@@ -72,21 +89,25 @@ def _explain(error: Exception) -> NoAnswer:
             sent=False,
             worth_repeating=False,
         )
-    if isinstance(error, ValueError | OSError) and has(
-        requests.exceptions.InvalidProxyURL,
-        requests.exceptions.InvalidURL,
-        requests.exceptions.InvalidSchema,
-        requests.exceptions.MissingSchema,
-    ):
-        return NoAnswer("the proxy address is wrong", sent=False, worth_repeating=False)
     if type(error) is OSError:  # requests: the CA bundle does not exist
         return NoAnswer("ca_bundle cannot be read", sent=False, worth_repeating=False)
-    if has(requests.exceptions.ProxyError, urllib3.exceptions.ProxyError):
+    if isinstance(error, TypeError | ValueError) and not isinstance(
+        error, requests.exceptions.JSONDecodeError
+    ):
+        return NoAnswer("the proxy address is wrong", sent=False, worth_repeating=False)
+    proxy = has(requests.exceptions.ProxyError, urllib3.exceptions.ProxyError)
+    tunnel = any(
+        isinstance(cause, OSError) and str(cause).startswith("Tunnel connection failed")
+        for cause in causes
+    )
+    refused = has(urllib3.exceptions.NewConnectionError)
+    late = has(requests.exceptions.ConnectTimeout, urllib3.exceptions.ConnectTimeoutError)
+    if tunnel or (proxy and (refused or late)):
         return NoAnswer("the proxy does not connect to Kopexa", sent=False)
-    if has(requests.exceptions.ConnectTimeout, urllib3.exceptions.ConnectTimeoutError):
-        return NoAnswer("Kopexa cannot be reached in time", sent=False)
-    if has(urllib3.exceptions.NewConnectionError):
+    if refused:
         return NoAnswer("Kopexa cannot be reached", sent=False)
+    if late:
+        return NoAnswer("Kopexa cannot be reached in time", sent=False)
     if has(requests.exceptions.Timeout, urllib3.exceptions.TimeoutError, TimeoutError):
         return NoAnswer("Kopexa did not answer in time", sent=True)
     return NoAnswer("the connection broke", sent=True)
@@ -162,7 +183,7 @@ class HTTP:
                 allow_redirects=False,
             )
             result = Answer(response.status_code, response.headers, response.content)
-        except Exception as error:  # a broken setting in the environment fails in odd ways
+        except _FAILURES as error:
             # Only the explanation leaves this function: the exception holds
             # the request with its token.
             result = _explain(error)

@@ -34,7 +34,7 @@ def new_state() -> str:
 
 def install_link(app_id: str, *, app_url: str = APP_URL) -> str:
     """Where a person installs the app and chooses its spaces."""
-    if not re.fullmatch(r"[0-9]+", app_id):
+    if not isinstance(app_id, str) or not re.fullmatch(r"[0-9]+", app_id):
         raise InvalidInputError("app_id has digits only", field="app_id")
     return f"{_origin(app_url)}/apps/{app_id}/install"
 
@@ -74,6 +74,13 @@ class AppManifest:
                 "redirect_url must be https; leave it out and let the person copy the app ID",
                 field="redirect_url",
             )
+        webhook = urlsplit(self.webhook_url)
+        if self.webhook_url and (
+            webhook.scheme != "https" or webhook.username or webhook.hostname in _LOCAL
+        ):
+            raise InvalidInputError(
+                "webhook_url must be https, public and without a password", field="webhook_url"
+            )
         manifest: dict[str, Any] = {
             "version": 1,
             "name": self.name,
@@ -92,7 +99,7 @@ class AppManifest:
     def link(self, state: str, *, app_url: str = APP_URL) -> str:
         """The link to open. Manifest and state stand behind the ``#``: a browser
         sends that part to no server."""
-        if not state or len(state) > MAX_STATE:
+        if not _is_text(state) or not 0 < len(state) <= MAX_STATE:
             raise InvalidInputError(f"state needs 1 to {MAX_STATE} characters", field="state")
         raw = json.dumps(self.to_dict(), separators=(",", ":"), ensure_ascii=False)
         encoded = base64.urlsafe_b64encode(raw.encode("utf-8", "replace")).rstrip(b"=").decode()
@@ -111,7 +118,11 @@ def read_registration(query: str | Mapping[str, str], *, state: str) -> str:
     """
     values = _values(query)
     given = values.get("state", "")
-    if not state or not hmac.compare_digest(given.encode(), state.encode()):
+    if (
+        not _is_text(state)
+        or not state
+        or not hmac.compare_digest(given.encode("utf-8", "surrogatepass"), state.encode())
+    ):
         raise InvalidInputError("this return does not belong to this session", field="state")
     app_id = values.get("app_id", "")
     if not re.fullmatch(r"[0-9]{1,20}", app_id):
@@ -129,6 +140,14 @@ def read_installation(query: str | Mapping[str, str]) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", installation_id):
         raise InvalidInputError("the return names no installation", field="installation_id")
     return installation_id
+
+
+def _is_text(value: object) -> bool:
+    """Whether it is a str that can be encoded."""
+    try:
+        return isinstance(value, str) and value.encode() is not None
+    except UnicodeEncodeError:
+        return False
 
 
 def _values(query: str | Mapping[str, str]) -> dict[str, str]:

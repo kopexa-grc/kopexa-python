@@ -76,7 +76,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"code": 16, "message": "token"}, 401)
         if self.path.endswith(":batchUpsert"):
             return self.reply(
-                {"results": [{"outcome": "CREATED"} for _ in json.loads(body)["assets"]]}
+                {
+                    "results": [
+                        {"outcome": "UPSERT_OUTCOME_CREATED"} for _ in json.loads(body)["assets"]
+                    ]
+                }
             )
         return self.reply({"spaces": [{"name": "spaces/1"}]})
 
@@ -226,14 +230,18 @@ def test_nobody_there():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{s.getsockname()[1]}"
-    c = kopexa.Kopexa(token="kpx_a", api_url=url, clock=FakeClock())
-    with pytest.raises(kopexa.ConnectionError, match="cannot be reached"):
+    c = kopexa.Kopexa(
+        app_id="1", installation_id="i", private_key=KEY, api_url=url, clock=FakeClock()
+    )
+    with pytest.raises(kopexa.ConnectionError, match=r"cannot be reached$"):
         c.assets.create("1", {"displayName": "x"})
 
 
 def test_a_missing_ca_file(tmp_path):
     c = kopexa.Kopexa(
-        token="kpx_a",
+        app_id="1",
+        installation_id="i",
+        private_key=KEY,
         api_url="https://127.0.0.1:9",
         ca_bundle=str(tmp_path / "no"),
         clock=FakeClock(),

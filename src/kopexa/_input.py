@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ._generated.fields import CLEARABLE, FIELDS, NESTED
+from ._generated.fields import CLEARABLE, ENUMS, FIELDS, NESTED
 from .errors import InvalidInputError
 
 _ID = re.compile(r"[A-Za-z0-9_~-][A-Za-z0-9._~-]*")
@@ -64,12 +64,21 @@ def check(kind: str, record: object, *, allow_unknown: bool, path: str = "") -> 
                     field=path + key,
                 )
             cleared.append(key)
+        elif key == "clearFields" and clearable:
+            result[key] = _clear_fields(value)
         else:
             result[key] = _inside(inner, value, allow_unknown, path + key)
     if cleared:
-        named = str(result.get("clearFields") or "")
-        result["clearFields"] = ",".join(dict.fromkeys([*filter(None, named.split(",")), *cleared]))
+        named = str(result.get("clearFields", "")).split(",")
+        result["clearFields"] = ",".join(dict.fromkeys([*filter(None, named), *cleared]))
     return result
+
+
+def _clear_fields(value: object) -> str:
+    names = [value] if isinstance(value, str) else value
+    if not isinstance(names, Sequence) or not all(isinstance(name, str) for name in names):
+        raise InvalidInputError("clearFields is a list of field names", field="clearFields")
+    return ",".join(names)
 
 
 def _inside(inner: str, value: object, allow_unknown: bool, path: str) -> object:
@@ -77,10 +86,27 @@ def _inside(inner: str, value: object, allow_unknown: bool, path: str) -> object
         return value
     if isinstance(value, Sequence) and not isinstance(value, str | bytes):
         return [
-            check(inner, item, allow_unknown=allow_unknown, path=f"{path}[{index}].")
+            _enum(inner, item, allow_unknown, f"{path}[{index}]")
+            if inner in ENUMS
+            else check(inner, item, allow_unknown=allow_unknown, path=f"{path}[{index}].")
             for index, item in enumerate(value)
         ]
+    if inner in ENUMS:
+        return _enum(inner, value, allow_unknown, path)
     return check(inner, value, allow_unknown=allow_unknown, path=path + ".")
+
+
+def _enum(kind: str, value: object, allow_unknown: bool, path: str) -> object:
+    """Kopexa drops a value it does not know without a word, and an update would
+    then clear the field."""
+    known = ENUMS[kind]
+    if value in known or (allow_unknown and isinstance(value, str)):
+        return value
+    text = str(value).upper()
+    close = [name for name in known if name.endswith("_" + text)]
+    close = close or difflib.get_close_matches(text, known, n=1)
+    hint = f"did you mean {close[0]}?" if close else f"known are {', '.join(known)}"
+    raise InvalidInputError(f"{path} cannot be {value!r}; {hint}", field=path)
 
 
 def changes(
@@ -117,7 +143,7 @@ def changes(
         if value is not None:
             body[key] = _inside(inner, value, allow_unknown, key)
     if mask is not None:
-        if isinstance(mask, str):
+        if isinstance(mask, str) or not all(isinstance(path, str) for path in mask):
             raise InvalidInputError("update_mask is a list of field names")
         paths = list(mask)
     if not paths:

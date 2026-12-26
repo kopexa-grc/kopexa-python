@@ -22,7 +22,7 @@ from .errors import (
 
 MAX_SECONDS = 86_400
 _DIGITS = re.compile(r"[0-9]{1,9}")
-_SECRETS = re.compile(r"kp[ix]_[^\s\"'<>]+|eyJ[\w-]+(?:\.[\w-]*)*")
+_SECRETS = re.compile(r"kpi_[^\s\"'<>]+|eyJ[\w-]+(?:\.[\w-]*)*")
 _CODES = {
     1: "CANCELLED",
     2: "UNKNOWN",

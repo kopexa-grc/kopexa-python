@@ -3,15 +3,16 @@ run ``uv run python tests/test_contract.py`` only if you mean to change it."""
 
 import inspect
 import json
+import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 import pytest
 
 import kopexa
 from kopexa._generated import resources
+from kopexa._generated.fields import ENUMS
 from kopexa._resource import Resource
 
 ROOT = Path(__file__).parent.parent
@@ -68,9 +69,19 @@ def test_what_is_never_repeated():
                 assert once == (name in ONCE), f"{resource.__name__}.{name}"
 
 
-def test_the_version():
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert project["version"] == kopexa.__version__
+def test_apps_only():
+    """The SDK signs in as an app. Personal API tokens have no place in it."""
+    for path in [ROOT / "README.md", *(ROOT / "src").rglob("*.py")]:
+        text = path.read_text("utf-8")
+        assert "kpx" not in text, path
+        assert not re.search(r"API\s+token", text), path
+
+
+def test_the_readme_uses_real_values():
+    known = {value for values in ENUMS.values() for value in values}
+    used = set(re.findall(r'"([A-Z]+(?:_[A-Z]+)+)"', (ROOT / "README.md").read_text("utf-8")))
+    assert used
+    assert used - {"QUERY_STRING"} <= known
 
 
 def test_what_was_generated_is_up_to_date():

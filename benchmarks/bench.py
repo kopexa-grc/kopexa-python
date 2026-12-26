@@ -23,7 +23,7 @@ def records(count):
 
 
 def reply(request):
-    return answer({"results": [{"outcome": "UNCHANGED"}] * 200})
+    return answer({"results": [{"outcome": "UPSERT_OUTCOME_UNCHANGED"}] * 200})
 
 
 def run(count):

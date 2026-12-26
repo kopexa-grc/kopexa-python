@@ -515,10 +515,7 @@ class AssetExternalKey(TypedDict, total=False):
     """
 
     source: str
-    """The other system. For apps Kopexa sets it to `apps/{app}`; leave it out.
-    With an API token name it yourself: lowercase letters, digits and hyphens,
-    at most 63 characters, for example `snipe-it`.
-    """
+    """The other system. For apps Kopexa sets it to `apps/{app}`; leave it out."""
     type: str
     """Kind of record, for systems that number several kinds separately, for
     example `hardware`. Can be empty. At most 255 bytes.
@@ -663,10 +660,7 @@ class IssueExternalKey(TypedDict, total=False):
     """
 
     source: str
-    """The other system. For apps Kopexa sets it to `apps/{app}`; leave it out.
-    With an API token name it yourself: lowercase letters, digits and hyphens,
-    at most 63 characters, for example `jira`.
-    """
+    """The other system. For apps Kopexa sets it to `apps/{app}`; leave it out."""
     type: str
     """Kind of ticket, for systems that number several kinds separately, for
     example `incident`. Can be empty. At most 255 bytes.

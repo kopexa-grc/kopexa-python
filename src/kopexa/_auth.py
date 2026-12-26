@@ -8,7 +8,6 @@ import re
 import threading
 import uuid
 from collections.abc import Callable
-from typing import Protocol
 
 from . import _parse
 from ._clock import Budget, Clock
@@ -24,46 +23,8 @@ Send = Callable[[str, str, dict[str, str], dict[str, str]], Answer | NoAnswer]
 """Method, URL, form and headers of a request to the token endpoint."""
 
 
-class Auth(Protocol):
-    renewable: bool
-
-    def token(self, budget: Budget) -> str: ...
-    def headers(self, method: str, url: str, token: str) -> dict[str, str]: ...
-    def invalidate(self, token: str) -> None: ...
-    def current(self) -> str | None: ...
-    def reset_after_fork(self) -> None: ...
-
-
-class BearerAuth:
-    """A ``kpx_`` API token."""
-
-    renewable = False
-
-    def __init__(self, token: str) -> None:
-        if not re.fullmatch(r"kpx_[\x21-\x7e]+", token):
-            raise ConfigurationError("token is not a Kopexa API token (kpx_...)")
-        self._token = token
-
-    def token(self, budget: Budget) -> str:
-        return self._token
-
-    def headers(self, method: str, url: str, token: str) -> dict[str, str]:
-        return {"Authorization": f"Bearer {token}"}
-
-    def invalidate(self, token: str) -> None:
-        pass
-
-    def current(self) -> str | None:
-        return None
-
-    def reset_after_fork(self) -> None:
-        pass
-
-
 class AppAuth:
     """An installation of an app. Safe to use from several threads."""
-
-    renewable = True
 
     def __init__(
         self,
@@ -76,9 +37,11 @@ class AppAuth:
         max_attempts: int,
         send: Send,
     ) -> None:
-        if not re.fullmatch(r"[0-9]+", app_id):
+        if not (isinstance(app_id, str) and re.fullmatch(r"[0-9]+", app_id)):
             raise ConfigurationError("app_id has digits only, for example 482913057")
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", installation_id):
+        if not (
+            isinstance(installation_id, str) and re.fullmatch(r"[A-Za-z0-9_-]+", installation_id)
+        ):
             raise ConfigurationError("installation_id is not an ID")
         self._app_id = app_id
         self._installation_id = installation_id

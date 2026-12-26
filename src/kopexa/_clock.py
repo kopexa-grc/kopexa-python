@@ -31,8 +31,9 @@ class Budget:
         """Waits, or returns False at once if that is longer than what is left."""
         if seconds > self._left:
             return False
+        seconds = min(seconds + spread * self._clock.random(), self._left)
         self._left -= seconds
-        self._clock.sleep(seconds + spread * self._clock.random())
+        self._clock.sleep(seconds)
         return True
 
     def back_off(self, attempt: int) -> bool:

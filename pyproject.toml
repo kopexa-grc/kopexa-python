@@ -1,6 +1,6 @@
 [project]
 name = "kopexa"
-version = "0.1.0.dev0"
+dynamic = ["version"]
 description = "Python SDK for the Kopexa API"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -9,12 +9,19 @@ license-files = ["LICENSE"]
 authors = [{ name = "Kopexa GmbH" }]
 dependencies = ["requests>=2.32.3", "cryptography>=43"]
 classifiers = [
-  "Private :: Do Not Upload",
+  "Development Status :: 4 - Beta",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Programming Language :: Python :: Implementation :: PyPy",
   "Typing :: Typed",
 ]
+
+[project.urls]
+Source = "https://github.com/kopexa-grc/kopexa-python"
+Issues = "https://github.com/kopexa-grc/kopexa-python/issues"
+Changelog = "https://github.com/kopexa-grc/kopexa-python/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
@@ -30,14 +37,22 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"  # the git tag v1.2.3 is version 1.2.3
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kopexa"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 20
+faulthandler_exit_on_timeout = true
 addopts = "--strict-markers -m 'not live'"
 markers = ["live: needs a Kopexa environment, run by hand"]
 filterwarnings = [

@@ -81,6 +81,9 @@ def test_only_what_is_set():
         ({"redirect_url": "javascript:alert(1)"}, "redirect_url"),
         ({"setup_url": "/relative"}, "setup_url"),
         ({"homepage_url": "http://[broken"}, "homepage_url"),
+        ({"webhook_url": "http://hook.example.com"}, "webhook_url"),
+        ({"webhook_url": "https://u:p@hook.example.com"}, "webhook_url"),
+        ({"webhook_url": "https://localhost/hook"}, "webhook_url"),
     ],
 )
 def test_refused_before_anybody_sees_it(changes, field):
@@ -97,7 +100,7 @@ def test_this_machine_may_use_http(url):
 def test_too_long():
     with pytest.raises(kopexa.InvalidInputError, match="longer"):
         manifest(description="x" * 16_000).link("s")
-    for state in ("", "x" * 501):
+    for state in ("", "x" * 501, "\ud800", None, 5):
         with pytest.raises(kopexa.InvalidInputError):
             manifest().link(state)
 
@@ -123,6 +126,7 @@ def test_the_return():
         "app_id=٣&state=s",
         "&".join(["a=1"] * 60) + "&app_id=42&state=s",
         {"app_id": 42, "state": "s"},
+        {"app_id": "42", "state": "\ud800"},
     ],
 )
 def test_a_return_that_is_not_ours(query):
@@ -131,8 +135,9 @@ def test_a_return_that_is_not_ours(query):
 
 
 def test_an_empty_state_never_matches():
-    with pytest.raises(kopexa.InvalidInputError):
-        kopexa.read_registration("app_id=42&state=", state="")
+    for state in ("", None, 5):
+        with pytest.raises(kopexa.InvalidInputError):
+            kopexa.read_registration("app_id=42&state=", state=state)
 
 
 def test_installing():
@@ -151,6 +156,7 @@ def test_installing():
             kopexa.read_installation(query)
     for app_id, app_url in (
         ("4/2", kopexa.manifest.APP_URL),
+        (5, kopexa.manifest.APP_URL),
         ("42", "http://evil.test"),
         ("42", ""),
     ):

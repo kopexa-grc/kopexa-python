@@ -22,7 +22,7 @@ class Spaces(Resource):
         """List spaces.
 
         Returns the spaces your token can access, oldest first. For an app these
-        are the spaces its installation covers. An API token has exactly one.
+        are the spaces its installation covers.
 
         Fetches page by page while you iterate.
         """
@@ -189,12 +189,7 @@ class Assets(Resource):
         self._delete(resource_path(name, "spaces/*/assets/*"))
 
     def batch_upsert(
-        self,
-        space: str,
-        records: Iterable[t.UpsertAsset],
-        *,
-        source: str | None = None,
-        allow_unknown_fields: bool = False,
+        self, space: str, records: Iterable[t.UpsertAsset], *, allow_unknown_fields: bool = False
     ) -> Iterator[t.AssetUpsertResult]:
         """Create or update assets.
 
@@ -221,7 +216,6 @@ class Assets(Resource):
                 "assets",
                 "UpsertAsset",
                 records,
-                source,
                 allow_unknown_fields,
             ),
         )
@@ -391,12 +385,7 @@ class Issues(Resource):
         self._delete(resource_path(name, "spaces/*/issues/*"))
 
     def batch_upsert(
-        self,
-        space: str,
-        records: Iterable[t.UpsertIssue],
-        *,
-        source: str | None = None,
-        allow_unknown_fields: bool = False,
+        self, space: str, records: Iterable[t.UpsertIssue], *, allow_unknown_fields: bool = False
     ) -> Iterator[t.IssueUpsertResult]:
         """Create or update issues.
 
@@ -422,7 +411,6 @@ class Issues(Resource):
                 "issues",
                 "UpsertIssue",
                 records,
-                source,
                 allow_unknown_fields,
             ),
         )
@@ -626,7 +614,6 @@ class KPIMeasurements(Resource):
         space: str,
         records: Iterable[t.UpsertKPIMeasurement],
         *,
-        source: str | None = None,
         allow_unknown_fields: bool = False,
     ) -> Iterator[t.KPIMeasurementUpsertResult]:
         """Send measurements.
@@ -654,7 +641,6 @@ class KPIMeasurements(Resource):
                 "measurements",
                 "UpsertKPIMeasurement",
                 records,
-                source,
                 allow_unknown_fields,
             ),
         )
