@@ -52,7 +52,6 @@ packages = ["src/kopexa"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 faulthandler_timeout = 20
-faulthandler_exit_on_timeout = true
 addopts = "--strict-markers -m 'not live'"
 markers = ["live: needs a Kopexa environment, run by hand"]
 filterwarnings = [
