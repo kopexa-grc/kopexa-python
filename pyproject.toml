@@ -19,6 +19,7 @@ classifiers = [
 ]
 
 [project.urls]
+Documentation = "https://developers.kopexa.com/guides/sdks/python/"
 Source = "https://github.com/kopexa-grc/kopexa-python"
 Issues = "https://github.com/kopexa-grc/kopexa-python/issues"
 Changelog = "https://github.com/kopexa-grc/kopexa-python/blob/main/CHANGELOG.md"
