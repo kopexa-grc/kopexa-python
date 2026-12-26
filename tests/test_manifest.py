@@ -31,6 +31,7 @@ def test_the_link():
     link = manifest(
         description="Bringt Geräte nach Kopexa",
         homepage_url="https://example.com",
+        logo_url="https://example.com/logo.png",
         setup_url="https://netbox.example.com/installed",
         webhook_url="https://netbox.example.com/hook",
         events=["com.kopexa.asset.updated"],
@@ -49,6 +50,7 @@ def test_the_link():
         "name": "NetBox",
         "description": "Bringt Geräte nach Kopexa",
         "homepage_url": "https://example.com",
+        "logo_url": "https://example.com/logo.png",
         "setup_url": "https://netbox.example.com/installed",
         "redirect_url": "https://netbox.example.com/plugins/kopexa/connected/",
         "permissions": {"assets": "write"},
@@ -84,6 +86,12 @@ def test_only_what_is_set():
         ({"webhook_url": "http://hook.example.com"}, "webhook_url"),
         ({"webhook_url": "https://u:p@hook.example.com"}, "webhook_url"),
         ({"webhook_url": "https://localhost/hook"}, "webhook_url"),
+        ({"webhook_url": "https://hook.example.com:x/"}, "webhook_url"),
+        ({"logo_url": "http://example.com/logo.png"}, "logo_url"),
+        ({"logo_url": "https://u:p@example.com/logo.png"}, "logo_url"),
+        ({"logo_url": "https://127.0.0.1/logo.png"}, "logo_url"),
+        ({"logo_url": "https://example.com:8443/logo.png"}, "logo_url"),
+        ({"logo_url": "logo.png"}, "logo_url"),
     ],
 )
 def test_refused_before_anybody_sees_it(changes, field):

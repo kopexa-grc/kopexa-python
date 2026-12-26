@@ -58,6 +58,9 @@ class AppManifest:
     webhook_url: str = ""
     webhook_active: bool = True
     events: Sequence[str] = ()
+    logo_url: str = ""
+    """A square PNG or JPEG, 64 to 4096 pixels wide, at most 1 MiB, on a public
+    https address. Kopexa loads it once, when the app is registered."""
 
     def to_dict(self) -> dict[str, Any]:
         """The manifest as Kopexa reads it. Raises InvalidInputError."""
@@ -66,7 +69,7 @@ class AppManifest:
         for area, level in self.permissions.items():
             if level not in ("read", "write"):
                 raise InvalidInputError(f"{area}: read or write", field="permissions")
-        for field in ("homepage_url", "setup_url", "redirect_url", "webhook_url"):
+        for field in ("homepage_url", "setup_url", "redirect_url", "webhook_url", "logo_url"):
             _check_url(field, getattr(self, field))
         redirect = urlsplit(self.redirect_url)
         if redirect.scheme == "http" and redirect.hostname not in _LOCAL[:2]:
@@ -74,20 +77,17 @@ class AppManifest:
                 "redirect_url must be https; leave it out and let the person copy the app ID",
                 field="redirect_url",
             )
-        webhook = urlsplit(self.webhook_url)
-        if self.webhook_url and (
-            webhook.scheme != "https" or webhook.username or webhook.hostname in _LOCAL
-        ):
-            raise InvalidInputError(
-                "webhook_url must be https, public and without a password", field="webhook_url"
-            )
+        _check_public("webhook_url", self.webhook_url)
+        _check_public("logo_url", self.logo_url)
+        if self.logo_url and urlsplit(self.logo_url).port not in (None, 443):
+            raise InvalidInputError("logo_url must use the default port", field="logo_url")
         manifest: dict[str, Any] = {
             "version": 1,
             "name": self.name,
             "permissions": dict(self.permissions),
             "public_key": self.key.public_jwk,
         }
-        for field in ("description", "homepage_url", "setup_url", "redirect_url"):
+        for field in ("description", "homepage_url", "logo_url", "setup_url", "redirect_url"):
             if value := getattr(self, field):
                 manifest[field] = value
         if self.webhook_url:
@@ -166,11 +166,21 @@ def _check_url(field: str, url: str) -> None:
         return
     try:
         parts = urlsplit(url)
-        fine = parts.scheme in ("http", "https") and bool(parts.hostname)
+        # Reading the port raises ValueError if it is none.
+        fine = parts.scheme in ("http", "https") and bool(parts.hostname) and parts.port != 0
     except ValueError:
         fine = False
     if not fine:
         raise InvalidInputError(f"{field} is not an http or https address", field=field)
+
+
+def _check_public(field: str, url: str) -> None:
+    """For addresses that Kopexa's servers call."""
+    parts = urlsplit(url)
+    if url and (parts.scheme != "https" or parts.username or parts.hostname in _LOCAL):
+        raise InvalidInputError(
+            f"{field} must be https, public and without a password", field=field
+        )
 
 
 def _origin(app_url: str) -> str:

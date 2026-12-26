@@ -11,7 +11,7 @@
  "AppKey.public_jwk": "property",
  "AppKey.sign_jwt": "(self, header: 'dict[str, Any]', claims: 'dict[str, Any]') -> 'str'",
  "AppManifest": "",
- "AppManifest.__init__": "(self, *, name: 'str', permissions: 'Mapping[str, str]', key: 'AppKey', description: 'str' = '', homepage_url: 'str' = '', setup_url: 'str' = '', redirect_url: 'str' = '', webhook_url: 'str' = '', webhook_active: 'bool' = True, events: 'Sequence[str]' = ()) -> None",
+ "AppManifest.__init__": "(self, *, name: 'str', permissions: 'Mapping[str, str]', key: 'AppKey', description: 'str' = '', homepage_url: 'str' = '', setup_url: 'str' = '', redirect_url: 'str' = '', webhook_url: 'str' = '', webhook_active: 'bool' = True, events: 'Sequence[str]' = (), logo_url: 'str' = '') -> None",
  "AppManifest.link": "(self, state: 'str', *, app_url: 'str' = 'https://app.kopexa.com') -> 'str'",
  "AppManifest.to_dict": "(self) -> 'dict[str, Any]'",
  "AssetKinds.create": "(self, space: 'str', asset_kind: 't.AssetKind', *, allow_unknown_fields: 'bool' = False) -> 't.AssetKind'",
