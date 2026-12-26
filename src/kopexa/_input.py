@@ -139,7 +139,8 @@ def changes(
                     raise InvalidInputError(f"only Kopexa writes {key}.{name}", field=key)
                 paths.append(f"{key}.{name}")
             continue
-        paths.append(key)
+        if key != "etag":  # says what was read, and is not itself a change
+            paths.append(key)
         if value is not None:
             body[key] = _inside(inner, value, allow_unknown, key)
     if mask is not None:

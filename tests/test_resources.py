@@ -100,6 +100,7 @@ def test_a_mask_by_hand():
         ({"name": "x"}, {}, "only Kopexa writes name"),
         ({"serial": "x"}, {"update_mask": "serial"}, "list"),
         ({"serial": "x"}, {"update_mask": []}, "nothing"),
+        ({}, {}, "nothing"),
         ([], {}, "dictionary"),
         ({5: "x"}, {}, "texts"),
     ],
@@ -327,3 +328,13 @@ def test_any_record_is_sent_or_refused(record, unknown):
             call()
         except kopexa.InvalidInputError:
             pass
+
+
+def test_an_etag_goes_along_but_is_no_change():
+    kind = "spaces/1/assetKinds/X_RACK"
+    assert update("asset_kinds", kind, {"etag": "5b1f0c", "fields": []}) == (
+        "fields",
+        {"etag": "5b1f0c", "fields": []},
+    )
+    with pytest.raises(kopexa.InvalidInputError, match="nothing"):
+        update("asset_kinds", kind, {"etag": "5b1f0c"})
