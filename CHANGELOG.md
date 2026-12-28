@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+
+### Features
+
+* confirm who comes back to an app's setup page ([#7](https://github.com/kopexa-grc/kopexa-python/issues/7)) ([69769b6](https://github.com/kopexa-grc/kopexa-python/commit/69769b6d0c45bb285804e8f97258b9a1d193adf7))
+
 ## [0.3.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.2.0...v0.3.0) (2026-12-26)
 
 
