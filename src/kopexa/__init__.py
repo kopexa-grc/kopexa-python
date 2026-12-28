@@ -16,10 +16,20 @@ from .errors import (
     PermissionDeniedError,
     RateLimitError,
     ServerError,
+    SetupRefusedError,
+    SetupUnavailableError,
     UncertainError,
 )
 from .keys import AppKey
-from .manifest import AppManifest, install_link, new_state, read_installation, read_registration
+from .manifest import (
+    AppManifest,
+    SetupReturn,
+    install_link,
+    new_state,
+    read_installation,
+    read_registration,
+    read_setup,
+)
 
 __version__ = version("kopexa")
 
@@ -39,10 +49,14 @@ __all__ = [
     "PermissionDeniedError",
     "RateLimitError",
     "ServerError",
+    "SetupRefusedError",
+    "SetupReturn",
+    "SetupUnavailableError",
     "UncertainError",
     "__version__",
     "install_link",
     "new_state",
     "read_installation",
     "read_registration",
+    "read_setup",
 ]

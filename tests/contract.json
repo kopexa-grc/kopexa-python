@@ -54,6 +54,7 @@
  "Kopexa": "Resources",
  "Kopexa.__init__": "(self, *, app_id: 'str', installation_id: 'str', private_key: 'AppKey | Ed25519PrivateKey | str | bytes', api_url: 'str' = 'https://api.kopexa.com', timeout: 'tuple[float, float]' = (10, 60), max_wait: 'float' = 120, max_attempts: 'int' = 4, proxies: 'Mapping[str, str] | None' = None, ca_bundle: 'str | None' = None, clock: 'Clock | None' = None) -> 'None'",
  "Kopexa.close": "(self) -> 'None'",
+ "Kopexa.confirm_setup": "(self, code: 'str', *, state: 'str') -> 'str'",
  "KopexaError": "Exception < BaseException",
  "Milestones.create": "(self, space: 'str', milestone: 't.Milestone', *, allow_unknown_fields: 'bool' = False) -> 't.Milestone'",
  "Milestones.delete": "(self, name: 'str') -> 'None'",
@@ -70,6 +71,11 @@
  "PermissionDeniedError": "APIError < KopexaError < Exception < BaseException",
  "RateLimitError": "APIError < KopexaError < Exception < BaseException",
  "ServerError": "APIError < KopexaError < Exception < BaseException",
+ "SetupRefusedError": "APIError < KopexaError < Exception < BaseException",
+ "SetupReturn": "",
+ "SetupReturn.__init__": "(self, installation_id: 'str', action: 'str', code: 'str | None' = None) -> None",
+ "SetupUnavailableError": "KopexaError < Exception < BaseException",
+ "SetupUnavailableError.__init__": "(self, message: 'str' = '', *, retry_after: 'float | None' = None) -> 'None'",
  "Spaces.list": "(self, *, page_size: 'int | None' = None) -> 'Iterator[t.Space]'",
  "Spaces.list_page": "(self, *, page_size: 'int | None' = None, page_token: 'str | None' = None) -> 't.ListSpacesResponse'",
  "Stakeholders.create": "(self, space: 'str', stakeholder: 't.Stakeholder', *, allow_unknown_fields: 'bool' = False) -> 't.Stakeholder'",
@@ -93,8 +99,9 @@
  "Vendors.override_risk_rating": "(self, name: 'str', *, rating: 't.RiskRating', reason: 'str') -> 't.Vendor'",
  "Vendors.unarchive": "(self, name: 'str') -> 't.Vendor'",
  "Vendors.update": "(self, name: 'str', changes: 'Mapping[str, object]', *, update_mask: 'Sequence[str] | None' = None, allow_unknown_fields: 'bool' = False) -> 't.Vendor'",
- "install_link": "(app_id: 'str', *, app_url: 'str' = 'https://app.kopexa.com') -> 'str'",
+ "install_link": "(app_id: 'str', *, state: 'str | None' = None, installation_id: 'str | None' = None, app_url: 'str' = 'https://app.kopexa.com') -> 'str'",
  "new_state": "() -> 'str'",
  "read_installation": "(query: 'str | Mapping[str, str]') -> 'str'",
- "read_registration": "(query: 'str | Mapping[str, str]', *, state: 'str') -> 'str'"
+ "read_registration": "(query: 'str | Mapping[str, str]', *, state: 'str') -> 'str'",
+ "read_setup": "(query: 'str | Mapping[str, str]', *, state: 'str | None') -> 'SetupReturn'"
 }

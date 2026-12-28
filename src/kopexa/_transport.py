@@ -20,6 +20,8 @@ from .errors import (
     InvalidInputError,
     KopexaError,
     ServerError,
+    SetupRefusedError,
+    SetupUnavailableError,
     UncertainError,
 )
 
@@ -111,6 +113,54 @@ class Transport:
                 timeout=(3, 5),
             )
         self._http.close()
+
+    def redeem(self, code: str, state: str) -> str:
+        """Redeems a setup code and returns the installation Kopexa names."""
+        url = self.api_url + "/v1/oauth/setup"
+        budget = Budget(self._clock, self._max_wait)
+        renewed = again = False
+        while True:
+            if self._closed:
+                raise ConfigurationError("this client is closed")
+            token = self.auth.token(budget)
+            answer = self._http.send(
+                "POST",
+                url,
+                headers=self.auth.headers("POST", url, token),
+                body={"setup_code": code, "state": state},
+            )
+            wait = None
+            if isinstance(answer, NoAnswer):
+                problem = answer.reason
+                again = again or not answer.worth_repeating
+            elif answer.status == 200:
+                found = (_parse.json_object(answer.body) or {}).get("installation_id")
+                if isinstance(found, str) and found:
+                    return found
+                problem = "the answer is not one of Kopexa's"
+            elif answer.status == 401 and not renewed:
+                self.auth.invalidate(token)
+                renewed = True
+                continue
+            else:
+                now = self._clock.time()
+                refusal = _parse.api_error(answer.status, answer.headers, answer.body, now)
+                if answer.status == 429:
+                    wait = max(1.0, refusal.retry_after or 0.0)
+                    if budget.wait(wait, spread=0.5):
+                        continue
+                    again = True
+                elif refusal.code == "invalid_grant":
+                    raise SetupRefusedError(str(refusal), status=answer.status, code=refusal.code)
+                elif answer.status < 500:
+                    raise refusal
+                problem = str(refusal)
+            # Once more only: the first attempt may have used up the code.
+            if again or not budget.back_off(1):
+                raise SetupUnavailableError(
+                    f"the setup code could not be checked: {problem}", retry_after=wait
+                )
+            again = True
 
     def call(
         self,

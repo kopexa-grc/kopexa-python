@@ -79,6 +79,26 @@ class AuthenticationError(APIError):
     clock_skew: float | None = None
 
 
+class SetupRefusedError(APIError):
+    """Kopexa does not confirm the person at the setup URL.
+
+    The code is wrong, expired or used, or the person may not manage apps. Start
+    again with a new ``state``.
+    """
+
+
+class SetupUnavailableError(KopexaError):
+    """Kopexa cannot confirm anybody right now.
+
+    Show an error with a button to try again. Do not redirect to Kopexa by
+    yourself: that can become a loop.
+    """
+
+    def __init__(self, message: str = "", *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class PermissionDeniedError(APIError):
     """The app or token may not do this."""
 
