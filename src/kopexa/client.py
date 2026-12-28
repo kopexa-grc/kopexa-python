@@ -17,7 +17,7 @@ from ._clock import Clock
 from ._generated.base import Resources
 from ._http import HTTP
 from ._transport import Transport
-from .errors import ConfigurationError
+from .errors import ConfigurationError, InvalidInputError, SetupRefusedError
 from .keys import AppKey
 
 API_URL = "https://api.kopexa.com"
@@ -99,7 +99,28 @@ class Kopexa(Resources):
         )
         self._transport = transport
         self._app_id = app_id
+        self._installation_id = installation_id
         _transports.add(transport)
+
+    def confirm_setup(self, code: str, *, state: str) -> str:
+        """Asks Kopexa whether the person at ``setup_url`` may set up this
+        installation, and returns its ID.
+
+        ``code`` is from :func:`read_setup`, ``state`` from the person's session,
+        never from the address. Afterwards give the person a new session ID, keep
+        the installation there and take it only from there.
+
+        Raises SetupRefusedError: start again with a new ``state``. Raises
+        SetupUnavailableError: Kopexa cannot tell right now. Raises
+        AuthenticationError if the installation is none of your app.
+        """
+        for name, value in (("code", code), ("state", state)):
+            if not isinstance(value, str) or not value:
+                raise InvalidInputError(f"{name} is missing", field=name)
+        found = self._transport.redeem(code, state)
+        if found != self._installation_id:
+            raise SetupRefusedError("Kopexa confirmed another installation")
+        return found
 
     def close(self) -> None:
         """Gives the access token back and closes the connections."""

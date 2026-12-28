@@ -14,16 +14,18 @@ import re
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Any
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-from .errors import InvalidInputError
+from .errors import InvalidInputError, SetupUnavailableError
 from .keys import AppKey
 
 APP_URL = "https://app.kopexa.com"
 MAX_ENCODED = 16_000
 MAX_STATE = 500
 MAX_NAME = 34
+_INSTALLATION = r"[A-Za-z0-9_-]{1,100}"
 _LOCAL = ("localhost", "127.0.0.1", "::1")
 
 
@@ -32,11 +34,33 @@ def new_state() -> str:
     return secrets.token_urlsafe(32)
 
 
-def install_link(app_id: str, *, app_url: str = APP_URL) -> str:
-    """Where a person installs the app and chooses its spaces."""
+def install_link(
+    app_id: str,
+    *,
+    state: str | None = None,
+    installation_id: str | None = None,
+    app_url: str = APP_URL,
+) -> str:
+    """Where a person installs the app and chooses its spaces.
+
+    With a ``state`` from :func:`new_state`, Kopexa also confirms who comes back
+    to ``setup_url``: see :func:`read_setup`. Keep it in the person's session on
+    your server or in a signed cookie, never in a plain one. ``installation_id``
+    names the installation, if you know it.
+    """
     if not isinstance(app_id, str) or not re.fullmatch(r"[0-9]+", app_id):
         raise InvalidInputError("app_id has digits only", field="app_id")
-    return f"{_origin(app_url)}/apps/{app_id}/install"
+    params = {}
+    if state is not None:
+        if not isinstance(state, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{22,500}", state):
+            raise InvalidInputError("state is not one of new_state()", field="state")
+        params["state"] = state
+    if installation_id is not None:
+        if not isinstance(installation_id, str) or not re.fullmatch(_INSTALLATION, installation_id):
+            raise InvalidInputError("installation_id is not an ID", field="installation_id")
+        params["installation_id"] = installation_id
+    query = f"?{urlencode(params)}" if params else ""
+    return f"{_origin(app_url)}/apps/{app_id}/install{query}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -117,13 +141,7 @@ def read_registration(query: str | Mapping[str, str], *, state: str) -> str:
     person confirm the spaces it reaches: anybody can register a public key.
     """
     values = _values(query)
-    given = values.get("state", "")
-    if (
-        not _is_text(state)
-        or not state
-        or not hmac.compare_digest(given.encode("utf-8", "surrogatepass"), state.encode())
-    ):
-        raise InvalidInputError("this return does not belong to this session", field="state")
+    _check_state(values.get("state", ""), state)
     app_id = values.get("app_id", "")
     if not re.fullmatch(r"[0-9]{1,20}", app_id):
         raise InvalidInputError("the return names no app", field="app_id")
@@ -131,15 +149,76 @@ def read_registration(query: str | Mapping[str, str], *, state: str) -> str:
 
 
 def read_installation(query: str | Mapping[str, str]) -> str:
-    """The installation ID from the return to ``setup_url``.
+    """The installation ID from the return to ``setup_url``, unchecked.
 
-    Anybody can open that address with any ID. Kopexa gives a token for it only
-    if the installation belongs to your app; try that before you store it.
+    Anybody can open that address with any ID. Where people change settings or
+    enter credentials, use :func:`read_setup` instead.
     """
-    installation_id = _values(query).get("installation_id", "")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", installation_id):
+    return _installation(_values(query))
+
+
+@dataclass(frozen=True, slots=True)
+class SetupReturn:
+    """A visit to ``setup_url``. Nothing of it is confirmed yet."""
+
+    installation_id: str
+    action: str
+    """``install``, ``update`` or ``configure``. Treat others like ``install``."""
+    code: str | None = dataclass_field(default=None, repr=False)
+    """For :meth:`Kopexa.confirm_setup`. None: the person did not come from your
+    install link. Send them there once, with a new ``state``."""
+
+
+def read_setup(query: str | Mapping[str, str], *, state: str | None) -> SetupReturn:
+    """Reads the return to ``setup_url``.
+
+    ``query`` is the query string or the parameters. ``state`` is what you kept
+    in this person's session, or None if there is nothing; never take it from
+    the address. Forget it after this call, whatever the result.
+
+    Raises InvalidInputError if the return does not belong to this session, and
+    SetupUnavailableError if Kopexa could not issue a code.
+    """
+    values = _values(query)
+    # A parameter given twice is missing in values, but it was not left out.
+    given = _names(query) & {"state", "setup_code"}
+    installation_id = _installation(values)
+    action = values.get("setup_action", "")
+    if not given:
+        return SetupReturn(installation_id, action)
+    _check_state(values.get("state", ""), state)
+    if "setup_code" not in given:
+        raise SetupUnavailableError("Kopexa could not issue a setup code")
+    code = values.get("setup_code", "")
+    if not re.fullmatch(r"[\x21-\x7e]{1,500}", code):
+        raise InvalidInputError("the return has no usable setup code", field="setup_code")
+    return SetupReturn(installation_id, action, code)
+
+
+def _installation(values: Mapping[str, str]) -> str:
+    installation_id = values.get("installation_id", "")
+    if not re.fullmatch(_INSTALLATION, installation_id):
         raise InvalidInputError("the return names no installation", field="installation_id")
     return installation_id
+
+
+def _check_state(given: str, kept: str | None) -> None:
+    if (
+        not isinstance(kept, str)
+        or not _is_text(kept)
+        or not kept
+        or not hmac.compare_digest(given.encode("utf-8", "surrogatepass"), kept.encode())
+    ):
+        raise InvalidInputError("this return does not belong to this session", field="state")
+
+
+def _names(query: str | Mapping[str, str]) -> set[str]:
+    if not isinstance(query, str):
+        return set(query)
+    try:
+        return set(parse_qs(query.removeprefix("?"), keep_blank_values=True, max_num_fields=50))
+    except ValueError:
+        return set()
 
 
 def _is_text(value: object) -> bool:
