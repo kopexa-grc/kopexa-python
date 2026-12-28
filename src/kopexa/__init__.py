@@ -30,6 +30,7 @@ from .manifest import (
     read_registration,
     read_setup,
 )
+from .setup import AppSetup
 
 __version__ = version("kopexa")
 
@@ -37,6 +38,7 @@ __all__ = [
     "APIError",
     "AppKey",
     "AppManifest",
+    "AppSetup",
     "AuthenticationError",
     "ConfigurationError",
     "ConflictError",
