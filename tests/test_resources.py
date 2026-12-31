@@ -235,6 +235,47 @@ def test_a_batch_reads_no_further_than_it_sends():
     assert (len(taken), len(fake.calls)) == (200, 1)
 
 
+def described(*sizes):
+    return [
+        {"displayName": f"a{i}", "onCreate": {"description": "x" * n}} for i, n in enumerate(sizes)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("sizes", "calls"),
+    [
+        ([1_000_000] * 7, [3, 3, 1]),
+        ([20_000] * 200, [199, 1]),
+        ([5_000_000, 1, 1], [1, 2]),
+        ([1, 5_000_000, 1], [1, 1, 1]),
+        ([3_999_900, 1], [1, 1]),
+        ([1_000_000, *[1] * 200], [200, 1]),
+    ],
+)
+def test_long_texts_make_smaller_calls(sizes, calls):
+    fake, given = FakeKopexa(echo), described(*sizes)
+    results = list(client(fake).assets.batch_upsert("1", iter(given)))
+    assert [len(r.json["assets"]) for r in fake.calls] == calls
+    assert [r["record"] for r in results] == [r["asset"] for r in results] == given
+    assert all(len(r.body) < 4 << 20 for r in fake.calls if len(r.json["assets"]) > 1)
+
+
+def test_the_size_counts_as_sent():
+    fake = FakeKopexa(echo)
+    given = [{"displayName": "ü", "onCreate": {"description": "ü€😀" * 100_000}} for _ in range(9)]
+    assert [r["asset"] for r in client(fake).assets.batch_upsert("1", given)] == given
+    assert [len(r.json["assets"]) for r in fake.calls] == [4, 4, 1]
+    assert "ü€😀".encode() in fake.calls[0].body
+
+
+def test_a_bad_record_after_a_full_call():
+    fake = FakeKopexa(echo)
+    bad = [*described(*[1_000_000] * 4), {"displayName": "x", "seriall": 1}]
+    with pytest.raises(kopexa.InvalidInputError) as caught:
+        list(client(fake).assets.batch_upsert("1", bad))
+    assert (caught.value.field, caught.value.confirmed) == ("records[4].seriall", 3)
+
+
 def test_a_batch_after_an_uncertain_end():
     fake = FakeKopexa(BROKEN, answer({"results": [{"outcome": "UPSERT_OUTCOME_UNCHANGED"}]}), echo)
     results = list(client(fake).assets.batch_upsert("1", records(1)))

@@ -49,7 +49,9 @@ def encode(body: object) -> bytes:
 
     problem = ""
     try:
-        return json.dumps(body, default=default, allow_nan=False, separators=(",", ":")).encode()
+        return json.dumps(
+            body, default=default, allow_nan=False, ensure_ascii=False, separators=(",", ":")
+        ).encode()
     except InvalidInputError:
         raise
     except (ValueError, TypeError, RecursionError) as error:
@@ -177,7 +179,7 @@ class Transport:
         key = str(uuid.uuid4()) if keyed else ""
         url = self.api_url + path
         pairs = query(params or {})
-        payload = None if body is None else encode(body)
+        payload = body if body is None or isinstance(body, bytes) else encode(body)
         budget = Budget(self._clock, self._max_wait)
         uncertain = renewed = False
         attempt = failures = 0
