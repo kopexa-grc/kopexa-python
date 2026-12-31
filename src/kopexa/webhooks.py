@@ -84,7 +84,8 @@ class Webhooks:
             queue(event.id, event.type, event.resource, event.installation_id)
             return HttpResponse(status=204)
 
-    Answer within ten seconds and do the work afterwards.
+    Answer within ten seconds and do the work afterwards. ``verify`` can wait for the
+    keys: in async code call it with ``await asyncio.to_thread(webhooks.verify, ...)``.
     """
 
     def __init__(
@@ -150,7 +151,8 @@ class Webhooks:
     def _check(self, signatures: list[bytes], digest: bytes) -> None:
         now = self._clock.monotonic()
         if now - self._loaded >= _FRESH:
-            self._load(self._loaded)
+            # Nobody waits for another thread's request while there are keys to go on with.
+            self._load(self._loaded, wait=now - self._loaded >= _USABLE)
         keys, loaded = self._keys, self._loaded
         if not keys or self._clock.monotonic() - loaded >= _USABLE:
             raise WebhookUnavailableError("Kopexa's public keys cannot be loaded")
@@ -162,10 +164,12 @@ class Webhooks:
         if self._keys is keys or not _fits(self._keys, signatures, digest):
             raise WebhookRefusedError("no signature is by Kopexa for this app")
 
-    def _load(self, seen: float) -> bool:
+    def _load(self, seen: float, *, wait: bool = True) -> bool:
         """Loads the keys, unless somebody did since ``seen`` or just now. False if
-        that failed."""
-        with self._lock:
+        that failed, or if another thread is at it and we do not ``wait``."""
+        if not self._lock.acquire(blocking=wait):
+            return False
+        try:
             if self._loaded != seen:
                 return True
             now = self._clock.monotonic()
@@ -175,13 +179,17 @@ class Webhooks:
             answer = self._http.send("GET", self._url, headers={})
             keys = _keys(answer.body) if isinstance(answer, Answer) and answer.status == 200 else ()
             if not keys:
+                self._asked = self._clock.monotonic()  # the pause starts after a slow failure
                 return False
             self._keys = keys
             self._loaded = now
             return True
+        finally:
+            self._lock.release()
 
     def _reset_after_fork(self) -> None:
         self._lock = threading.Lock()
+        self._asked = self._loaded  # the parent's request is none of ours
         self._http.reset_after_fork()
 
     def __repr__(self) -> str:

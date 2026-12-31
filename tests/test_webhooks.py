@@ -294,8 +294,37 @@ def test_many_threads_load_once(receiver):
     assert len(receiver.kopexa.calls) == 1
 
 
+def test_a_hanging_kopexa_is_asked_once(receiver):
+    def hang(_):
+        receiver.clock.now += 60
+        return BROKEN
+
+    receiver.kopexa.answers = [hang]
+    for _ in range(3):
+        with pytest.raises(kopexa.WebhookUnavailableError):
+            receiver.verify()
+    assert len(receiver.kopexa.calls) == 1
+
+
+def test_nobody_waits_while_there_are_keys(receiver):
+    receiver.verify()
+    receiver.clock.now += 300
+    results = []
+
+    def during_the_request(_):
+        other = threading.Thread(target=lambda: results.append(receiver.verify().id), daemon=True)
+        other.start()
+        other.join(5)
+        return key_set(OLD)
+
+    receiver.kopexa.answers = [during_the_request]
+    receiver.verify()
+    assert results == ["ev1"]
+
+
 def test_a_fork_while_keys_load(receiver):
     receiver.webhooks._lock.acquire()
+    receiver.webhooks._asked = receiver.clock.monotonic()
     kopexa.webhooks._after_fork()
     assert receiver.verify().id == "ev1"
 
