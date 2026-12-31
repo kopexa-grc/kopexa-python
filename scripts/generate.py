@@ -317,9 +317,10 @@ class Generator:
                 "allow_unknown_fields: bool = False) "
                 f"-> Iterator[{outcome}]:",
                 doc(
-                    about + "\n\nTakes any number of records and sends them in calls of 200 while "
-                    "you iterate;\nnothing is sent before. Yields one result per record, in order. "
-                    "A rejected\nrecord is a result, not an exception.",
+                    about + "\n\nTakes any number of records and sends them while you iterate, "
+                    "in calls of up\nto 200 records and 4 MB; nothing is sent before. Yields one "
+                    "result per record, in\norder. A rejected record is a result, not an "
+                    "exception.",
                     "        ",
                 ),
                 f'        return cast("Iterator[{outcome}]", self._batch({base}, "{items}", '

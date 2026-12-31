@@ -212,9 +212,9 @@ class Assets(Resource):
         your assets, compare, and set those that are gone to
         `ASSET_STATUS_DISPOSED`.
 
-        Takes any number of records and sends them in calls of 200 while you iterate;
-        nothing is sent before. Yields one result per record, in order. A rejected
-        record is a result, not an exception.
+        Takes any number of records and sends them while you iterate, in calls of up
+        to 200 records and 4 MB; nothing is sent before. Yields one result per record, in
+        order. A rejected record is a result, not an exception.
         """
         return cast(
             "Iterator[t.AssetUpsertResult]",
@@ -473,9 +473,9 @@ class Issues(Resource):
         A field you leave out stays as it is. Send only what changed on your
         side, or you undo what people changed in Kopexa.
 
-        Takes any number of records and sends them in calls of 200 while you iterate;
-        nothing is sent before. Yields one result per record, in order. A rejected
-        record is a result, not an exception.
+        Takes any number of records and sends them while you iterate, in calls of up
+        to 200 records and 4 MB; nothing is sent before. Yields one result per record, in
+        order. A rejected record is a result, not an exception.
         """
         return cast(
             "Iterator[t.IssueUpsertResult]",
@@ -703,9 +703,9 @@ class KPIMeasurements(Resource):
         A value that cannot be stored is rejected with a reason, and the others
         are stored.
 
-        Takes any number of records and sends them in calls of 200 while you iterate;
-        nothing is sent before. Yields one result per record, in order. A rejected
-        record is a result, not an exception.
+        Takes any number of records and sends them while you iterate, in calls of up
+        to 200 records and 4 MB; nothing is sent before. Yields one result per record, in
+        order. A rejected record is a result, not an exception.
         """
         return cast(
             "Iterator[t.KPIMeasurementUpsertResult]",

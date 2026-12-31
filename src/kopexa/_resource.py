@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from itertools import islice
 from typing import Any
 
 from . import _input
-from ._transport import Param, Transport
+from ._transport import Param, Transport, encode
 from .errors import InvalidInputError, KopexaError, UncertainError
 
 BATCH = 200
+MAX_BYTES = 4_000_000
+"""Of the records of one call. Kopexa takes bodies of up to 4 MiB."""
 
 
 class Resource:
@@ -92,19 +93,34 @@ class Resource:
         allow_unknown: bool,
     ) -> Iterator[dict[str, Any]]:
         confirmed = 0
-        while batch := list(islice(records, BATCH)):
+        held: tuple[object, bytes] | None = None  # read, but too large for the last call
+        while True:
+            batch: list[object] = []
+            parts: list[bytes] = []
+            size = 0
             try:
-                body: dict[str, object] = {
-                    items: [
-                        _input.check(
+                while len(batch) < BATCH:
+                    if held is None:
+                        try:
+                            record = next(records)
+                        except StopIteration:
+                            break
+                        checked = _input.check(
                             kind,
                             record,
                             allow_unknown=allow_unknown,
-                            path=f"records[{confirmed + index}].",
+                            path=f"records[{confirmed + len(batch)}].",
                         )
-                        for index, record in enumerate(batch)
-                    ]
-                }
+                        held = record, encode(checked)
+                    if batch and size + len(held[1]) + 1 > MAX_BYTES:
+                        break
+                    batch.append(held[0])
+                    parts.append(held[1])
+                    size += len(held[1]) + 1
+                    held = None
+                if not batch:
+                    return
+                body = b'{"%s":[%s]}' % (items.encode(), b",".join(parts))
                 reply = self._transport.call("POST", path, body=body)
                 results = _items(reply.data, "results")
                 if len(results) != len(batch):
