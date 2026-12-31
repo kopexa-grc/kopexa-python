@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/kopexa-grc/kopexa-python/compare/v0.5.0...v0.5.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* split batches by size as well ([#11](https://github.com/kopexa-grc/kopexa-python/issues/11)) ([c56ecfd](https://github.com/kopexa-grc/kopexa-python/commit/c56ecfd791076e2e77b285e3013f5b8d1ceda978))
+
 ## [0.5.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.4.0...v0.5.0) (2026-12-31)
 
 
