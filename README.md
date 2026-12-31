@@ -29,6 +29,21 @@ with Kopexa(app_id="482913057", installation_id="...", private_key=pem) as kopex
 `records` can be of any length. They are sent while you iterate, 200 at a time, and
 sending the same ones again is safe.
 
+## Webhooks
+
+```python
+from kopexa import Webhooks
+
+webhooks = Webhooks(app_id="482913057")
+
+event = webhooks.verify(request.body, request.headers)
+print(event.type, event.resource)
+```
+
+`verify` checks the signature and the age of the message and loads Kopexa's public keys for
+you. It raises `WebhookRefusedError` if the message isn't from Kopexa or not for your app, and
+`WebhookUnavailableError` if the keys can't be loaded.
+
 ## Learn more
 
 - [Quickstart](https://developers.kopexa.com/guides/quickstart/)

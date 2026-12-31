@@ -19,6 +19,8 @@ from .errors import (
     SetupRefusedError,
     SetupUnavailableError,
     UncertainError,
+    WebhookRefusedError,
+    WebhookUnavailableError,
 )
 from .keys import AppKey
 from .manifest import (
@@ -31,6 +33,7 @@ from .manifest import (
     read_setup,
 )
 from .setup import AppSetup
+from .webhooks import WebhookEvent, Webhooks
 
 __version__ = version("kopexa")
 
@@ -55,6 +58,10 @@ __all__ = [
     "SetupReturn",
     "SetupUnavailableError",
     "UncertainError",
+    "WebhookEvent",
+    "WebhookRefusedError",
+    "WebhookUnavailableError",
+    "Webhooks",
     "__version__",
     "install_link",
     "new_state",
