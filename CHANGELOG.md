@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.4.0...v0.5.0) (2026-12-31)
+
+
+### Features
+
+* check that a webhook is from Kopexa ([#9](https://github.com/kopexa-grc/kopexa-python/issues/9)) ([aedca28](https://github.com/kopexa-grc/kopexa-python/commit/aedca28579bed37fea8e8536f3e062e0502d8617))
+
 ## [0.4.0](https://github.com/kopexa-grc/kopexa-python/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 
