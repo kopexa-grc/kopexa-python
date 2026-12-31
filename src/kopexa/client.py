@@ -63,16 +63,7 @@ class Kopexa(Resources):
             raise ConfigurationError("max_attempts is a number from 1")
         if not isinstance(max_wait, int | float) or not max_wait >= 0:
             raise ConfigurationError("max_wait is a number of seconds from 0")
-        if (
-            not isinstance(timeout, tuple)
-            or len(timeout) != 2
-            or not all(isinstance(part, int | float) and part > 0 for part in timeout)
-        ):
-            raise ConfigurationError("timeout is a pair of seconds, for example (10, 60)")
-        if ca_bundle is not None and not (isinstance(ca_bundle, str) and ca_bundle):
-            # requests would take an empty path as "do not check certificates".
-            raise ConfigurationError("ca_bundle is the path of a file, or None")
-        _check_proxies(proxies)
+        _check_connection(timeout, proxies, ca_bundle)
         clock = clock or Clock()
         http = HTTP(
             clock=clock,
@@ -144,7 +135,18 @@ class Kopexa(Resources):
         raise TypeError("a Kopexa client holds a key and cannot be pickled")
 
 
-def _check_proxies(proxies: Mapping[str, str] | None) -> None:
+def _check_connection(
+    timeout: tuple[float, float], proxies: Mapping[str, str] | None, ca_bundle: str | None
+) -> None:
+    if (
+        not isinstance(timeout, tuple)
+        or len(timeout) != 2
+        or not all(isinstance(part, int | float) and part > 0 for part in timeout)
+    ):
+        raise ConfigurationError("timeout is a pair of seconds, for example (10, 60)")
+    if ca_bundle is not None and not (isinstance(ca_bundle, str) and ca_bundle):
+        # requests would take an empty path as "do not check certificates".
+        raise ConfigurationError("ca_bundle is the path of a file, or None")
     for proxy in (proxies or {}).values():
         try:
             parts = urlsplit(proxy if isinstance(proxy, str) else "")

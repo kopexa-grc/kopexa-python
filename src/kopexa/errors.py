@@ -99,6 +99,20 @@ class SetupUnavailableError(KopexaError):
         self.retry_after = retry_after
 
 
+class WebhookRefusedError(KopexaError):
+    """This message is not from Kopexa, not for your app or too old. Do not use it.
+
+    Answer with 401.
+    """
+
+
+class WebhookUnavailableError(KopexaError):
+    """Kopexa's public keys cannot be loaded, so the message cannot be checked.
+
+    Answer with 503: Kopexa sends the message again.
+    """
+
+
 class PermissionDeniedError(APIError):
     """The app or token may not do this."""
 
