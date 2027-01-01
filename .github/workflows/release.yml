@@ -24,7 +24,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       # With the Kopexa Operator's token the release pull request runs its checks.
-      - uses: kopexa-grc/github-actions/github/release-please@c5e3b0b686e6418b8c4ffe1d73949edb028b9edd # v0.0.6
+      - uses: kopexa-grc/github-actions/github/release-please@03505e8bcb8b5f322a5cfcc3d624c69eee7bf492 # v0.0.7
         id: release
         with:
           client-id: ${{ vars.KOPEXA_OPERATOR_CLIENT_ID }}
